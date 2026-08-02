@@ -13,6 +13,7 @@ enum PopoverPage: Equatable {
 @MainActor
 final class AppState {
     private static let pasteRetryInitialAttempts = 22
+    private static let clipboardRestoreDelay: TimeInterval = 0.3
     private static let concealedPasteboardType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
 
     var activeWorkflow: (any Workflow)?
@@ -304,7 +305,10 @@ final class AppState {
     /// Copies the text, restores focus when needed, then simulates Cmd+V.
     /// The text intentionally remains on the clipboard as a fallback if paste is blocked.
     private func pasteAtCursor(_ text: String, target: PasteTarget? = nil) {
+        let previousClipboard = snapshotPasteboard()
+
         writeSensitiveTextToPasteboard(text)
+        let ownChangeCount = NSPasteboard.general.changeCount
 
         if isPopoverShown {
             NotificationCenter.default.post(name: .dismissPopover, object: nil)
@@ -319,7 +323,9 @@ final class AppState {
 
         attemptPasteTrusted(
             target: target,
-            attemptsRemaining: Self.pasteRetryInitialAttempts
+            attemptsRemaining: Self.pasteRetryInitialAttempts,
+            previousClipboard: previousClipboard,
+            ownChangeCount: ownChangeCount
         )
     }
 
@@ -330,6 +336,42 @@ final class AppState {
         pasteboard.declareTypes([.string, Self.concealedPasteboardType], owner: nil)
         pasteboard.setString(text, forType: .string)
         pasteboard.setString("", forType: Self.concealedPasteboardType)
+    }
+
+    /// Captures every item/type currently on the general pasteboard so it can be restored later.
+    private func snapshotPasteboard() -> [[NSPasteboard.PasteboardType: Data]] {
+        guard let items = NSPasteboard.general.pasteboardItems else { return [] }
+        return items.map { item in
+            var typesToData: [NSPasteboard.PasteboardType: Data] = [:]
+            for type in item.types {
+                if let data = item.data(forType: type) {
+                    typesToData[type] = data
+                }
+            }
+            return typesToData
+        }
+    }
+
+    /// Restores a previously captured pasteboard snapshot, unless something else has
+    /// changed the clipboard in the meantime (checked via `expectedChangeCount`).
+    private func restorePasteboard(
+        _ snapshot: [[NSPasteboard.PasteboardType: Data]],
+        expectedChangeCount: Int
+    ) {
+        let pasteboard = NSPasteboard.general
+        guard pasteboard.changeCount == expectedChangeCount else { return }
+
+        pasteboard.clearContents()
+        guard !snapshot.isEmpty else { return }
+
+        let items = snapshot.map { typesToData -> NSPasteboardItem in
+            let item = NSPasteboardItem()
+            for (type, data) in typesToData {
+                item.setData(data, forType: type)
+            }
+            return item
+        }
+        pasteboard.writeObjects(items)
     }
 
     func prepareForPopoverPresentation() {
@@ -581,13 +623,15 @@ final class AppState {
 
     private func attemptPasteTrusted(
         target: PasteTarget?,
-        attemptsRemaining: Int
+        attemptsRemaining: Int,
+        previousClipboard: [[NSPasteboard.PasteboardType: Data]],
+        ownChangeCount: Int
     ) {
         let frontmostPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
 
         if let target {
             if frontmostPid == target.processIdentifier {
-                performPaste()
+                performPaste(previousClipboard: previousClipboard, ownChangeCount: ownChangeCount)
                 return
             }
 
@@ -613,12 +657,17 @@ final class AppState {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.attemptPasteTrusted(
                 target: target,
-                attemptsRemaining: attemptsRemaining - 1
+                attemptsRemaining: attemptsRemaining - 1,
+                previousClipboard: previousClipboard,
+                ownChangeCount: ownChangeCount
             )
         }
     }
 
-    private func performPaste() {
+    private func performPaste(
+        previousClipboard: [[NSPasteboard.PasteboardType: Data]],
+        ownChangeCount: Int
+    ) {
         let source = CGEventSource(stateID: .hidSystemState)
         let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: true)
         keyDown?.flags = .maskCommand
@@ -626,6 +675,10 @@ final class AppState {
         keyUp?.flags = .maskCommand
         keyDown?.post(tap: .cghidEventTap)
         keyUp?.post(tap: .cghidEventTap)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.clipboardRestoreDelay) { [weak self] in
+            self?.restorePasteboard(previousClipboard, expectedChangeCount: ownChangeCount)
+        }
     }
 
     private func captureCurrentFrontmostApp() -> PasteTarget? {
