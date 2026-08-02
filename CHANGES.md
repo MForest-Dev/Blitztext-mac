@@ -126,3 +126,32 @@ dem iCloud-Ordner möglich.
 | `BlitztextMac/Resources/AppIcon.icns` | neu generiert |
 | `BlitztextMac/Resources/Assets.xcassets/AppIcon.appiconset/*` | neu generiert |
 | `build.sh` | geändert |
+
+---
+
+**Datum:** 2026-08-02
+
+## Bugfix
+
+### 7. Zwischenablage nach Auto-Paste wiederherstellen
+
+**Was:** Bisher überschrieb der eingefügte Diktat-/Transkriptionstext dauerhaft
+die Zwischenablage. Ein erneutes Cmd+V danach fügte den Blitztext-Output nochmal
+ein, statt das, was vorher kopiert war. Jetzt wird der vorherige
+Zwischenablage-Inhalt (alle Items/Typen, nicht nur reiner Text – auch Bilder,
+RTF, Dateien etc.) vor dem Einfügen gesichert und nach dem simulierten Cmd+V
+automatisch wiederhergestellt.
+
+**Warum:** Ohne den Fix ging jeder vorher kopierte Inhalt beim nächsten Diktat
+verloren – störend, wenn man kurz vorher z. B. einen Link oder Textbaustein
+kopiert hatte.
+
+**Details:**
+- Sicherheitsnetz über `NSPasteboard.changeCount`: Hat sich die Zwischenablage
+  zwischen Einfügen und Wiederherstellen geändert (z. B. weil währenddessen
+  bewusst etwas Neues kopiert wurde), wird **nicht** überschrieben.
+- Schlägt das automatische Einfügen fehl (keine Bedienungshilfen-Berechtigung,
+  kein Zielfenster gefunden), bleibt der Diktat-Text bewusst auf der
+  Zwischenablage – unverändertes Fallback-Verhalten zum manuellen Einfügen.
+
+**Dateien:** `BlitztextMac/App/AppState.swift`
