@@ -41,6 +41,8 @@ Vollständig und mit Begründung in [CHANGES.md](CHANGES.md). Kurzfassung:
    „macOS Preview" entfernt).
 5. **Selbstanpassende Popover-Größe** – das Menü umschließt seinen Inhalt.
 6. **Build-Fix** für das Bauen aus einem iCloud-Drive-Ordner.
+7. **Alternativ-Kürzel ohne fn** – frei belegbar, für externe Tastaturen.
+8. **Mikrofon-Anzeige** und klare Meldung, wenn keine Aufnahme möglich ist.
 
 ---
 

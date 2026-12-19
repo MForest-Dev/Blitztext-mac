@@ -155,3 +155,16 @@ kopiert hatte.
   Zwischenablage – unverändertes Fallback-Verhalten zum manuellen Einfügen.
 
 **Dateien:** `BlitztextMac/App/AppState.swift`
+
+---
+
+**Datum:** 2026-12-19 · **Version:** 1.6
+
+### 8. Alternativ-Kürzel ohne fn-Taste
+
+- Jede Aufnahmemethode hat ein zweites, frei belegbares Kürzel für externe
+  Tastaturen (Vorbelegung `⌃⌥1` bis `⌃⌥5`). Die fn-Kürzel bleiben.
+- Ändern unter Einstellungen → Anpassen → Tastenkürzel. Nötig ist `⌃`, `⌘` plus
+  `⌥`/`⇧` (jeweils mit einer normalen Taste) oder eine F-Taste.
+- Die Einstellungen zeigen das aktive Mikrofon. Fehlt eines, z. B. bei
+  zugeklapptem MacBook, erscheint eine klare Meldung.

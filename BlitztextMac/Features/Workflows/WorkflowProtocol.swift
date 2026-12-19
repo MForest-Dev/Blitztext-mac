@@ -122,19 +122,23 @@ struct AppSettings: Codable {
     var secureLocalModeEnabled: Bool = false
     var selectedLocalTranscriptionModelName: String = LocalTranscriptionService.recommendedFastModelName
     var hasAutoSelectedFastLocalModel: Bool = false
+    /// Kürzel ohne fn, Schlüssel ist `WorkflowType.rawValue`. Fehlender Eintrag = kein Kürzel.
+    var alternativeShortcuts: [String: HotkeyShortcut] = HotkeyShortcut.defaults
 
     init(
         hotkeyMode: HotkeyMode = .hold,
         hasSeenOnboarding: Bool = false,
         secureLocalModeEnabled: Bool = false,
         selectedLocalTranscriptionModelName: String = LocalTranscriptionService.recommendedFastModelName,
-        hasAutoSelectedFastLocalModel: Bool = false
+        hasAutoSelectedFastLocalModel: Bool = false,
+        alternativeShortcuts: [String: HotkeyShortcut] = HotkeyShortcut.defaults
     ) {
         self.hotkeyMode = hotkeyMode
         self.hasSeenOnboarding = hasSeenOnboarding
         self.secureLocalModeEnabled = secureLocalModeEnabled
         self.selectedLocalTranscriptionModelName = selectedLocalTranscriptionModelName
         self.hasAutoSelectedFastLocalModel = hasAutoSelectedFastLocalModel
+        self.alternativeShortcuts = alternativeShortcuts
     }
 
     enum CodingKeys: String, CodingKey {
@@ -143,6 +147,7 @@ struct AppSettings: Codable {
         case secureLocalModeEnabled
         case selectedLocalTranscriptionModelName
         case hasAutoSelectedFastLocalModel
+        case alternativeShortcuts
     }
 
     init(from decoder: Decoder) throws {
@@ -158,6 +163,10 @@ struct AppSettings: Codable {
             Bool.self,
             forKey: .hasAutoSelectedFastLocalModel
         ) ?? false
+        alternativeShortcuts = try container.decodeIfPresent(
+            [String: HotkeyShortcut].self,
+            forKey: .alternativeShortcuts
+        ) ?? HotkeyShortcut.defaults
     }
 }
 

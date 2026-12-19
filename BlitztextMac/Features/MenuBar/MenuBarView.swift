@@ -179,6 +179,16 @@ struct MenuBarView: View {
                     .padding(.bottom, 6)
             }
 
+            if let errorText = appState.lastHotkeyErrorText {
+                Label(errorText, systemImage: "mic.slash.fill")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+            }
+
             // Workflow list
             VStack(spacing: 0) {
                 ForEach(WorkflowType.mainMenuCases) { type in

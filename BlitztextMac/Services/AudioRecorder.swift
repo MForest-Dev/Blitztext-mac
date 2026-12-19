@@ -33,13 +33,26 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
             AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
         ]
 
+        // Bei zugeklapptem MacBook ist das interne Mikrofon abgeschaltet.
+        guard AudioInputDevice.currentName != nil else {
+            currentFileURL = nil
+            errorMessage = "Kein Mikrofon gefunden. Bei zugeklapptem MacBook ist das interne Mikrofon aus."
+            return
+        }
+
         do {
             let fileURL = makeRecordingURL()
             currentFileURL = fileURL
             audioRecorder = try AVAudioRecorder(url: fileURL, settings: settings)
             audioRecorder?.delegate = self
             audioRecorder?.isMeteringEnabled = true
-            audioRecorder?.record()
+            guard audioRecorder?.record() == true else {
+                audioRecorder = nil
+                currentFileURL = nil
+                try? FileManager.default.removeItem(at: fileURL)
+                errorMessage = "Aufnahme konnte nicht gestartet werden. Bitte Mikrofon und Mikrofon-Berechtigung pr\u{00FC}fen."
+                return
+            }
             isRecording = true
             startMetering()
         } catch {

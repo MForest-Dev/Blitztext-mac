@@ -47,6 +47,9 @@ final class AppState {
         didSet {
             saveSettings()
             prewarmLocalTranscriptionIfNeeded()
+            if oldValue.alternativeShortcuts != appSettings.alternativeShortcuts {
+                hotkeyService.setAlternativeShortcuts(appSettings.alternativeShortcuts)
+            }
         }
     }
     var transcriptionSettings: TranscriptionSettings {
@@ -64,6 +67,12 @@ final class AppState {
 
     // Hotkeys
     let hotkeyService = HotkeyService()
+    private(set) var recordingShortcutType: WorkflowType?
+    private(set) var shortcutErrorText: String?
+    private var shortcutMonitor: Any?
+
+    /// Fehler einer per Hotkey gestarteten Aufnahme, sichtbar beim nächsten Öffnen des Menüs.
+    var lastHotkeyErrorText: String?
 
     // Computed
     var isConfigured: Bool {
@@ -152,6 +161,69 @@ final class AppState {
             : "\(LocalTranscriptionModel.displayName(for: selectedLocalModelName)) installieren"
     }
 
+    // MARK: - Alternative Shortcuts
+
+    func alternativeShortcut(for type: WorkflowType) -> HotkeyShortcut? {
+        appSettings.alternativeShortcuts[type.rawValue]
+    }
+
+    func startShortcutRecording(for type: WorkflowType) {
+        cancelShortcutRecording()
+        shortcutErrorText = nil
+        recordingShortcutType = type
+        hotkeyService.setAlternativesSuspended(true)
+        shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.handleRecordedKey(event)
+            }
+            return nil
+        }
+    }
+
+    func cancelShortcutRecording() {
+        if let shortcutMonitor { NSEvent.removeMonitor(shortcutMonitor) }
+        shortcutMonitor = nil
+        recordingShortcutType = nil
+        hotkeyService.setAlternativesSuspended(false)
+    }
+
+    func clearAlternativeShortcut(for type: WorkflowType) {
+        cancelShortcutRecording()
+        shortcutErrorText = nil
+        appSettings.alternativeShortcuts[type.rawValue] = nil
+    }
+
+    func resetAlternativeShortcuts() {
+        cancelShortcutRecording()
+        shortcutErrorText = nil
+        appSettings.alternativeShortcuts = HotkeyShortcut.defaults
+    }
+
+    private func handleRecordedKey(_ event: NSEvent) {
+        guard let type = recordingShortcutType, !event.isARepeat else { return }
+
+        let shortcut = HotkeyShortcut(event: event)
+        if event.keyCode == 53, shortcut.modifiers == 0 {  // Escape
+            shortcutErrorText = nil
+            cancelShortcutRecording()
+            return
+        }
+        guard shortcut.isSafeGlobalShortcut else {
+            shortcutErrorText = "Bitte mit \u{2303}, mit \u{2318} plus \u{2325}/\u{21E7} oder eine F-Taste verwenden."
+            return
+        }
+        if let owner = WorkflowType.allCases.first(where: {
+            $0 != type && alternativeShortcut(for: $0)?.hasSameKeys(as: shortcut) == true
+        }) {
+            shortcutErrorText = "\(shortcut.displayLabel) ist schon mit \(displayName(for: owner)) belegt."
+            return
+        }
+
+        shortcutErrorText = nil
+        appSettings.alternativeShortcuts[type.rawValue] = shortcut
+        cancelShortcutRecording()
+    }
+
     // MARK: - Workflow Management
 
     func startWorkflow(_ type: WorkflowType, source: WorkflowLaunchSource = .manual) {
@@ -163,6 +235,7 @@ final class AppState {
         }
 
         activeWorkflow?.stop()
+        lastHotkeyErrorText = nil
         menuBarStatusResetTask?.cancel()
         workflowCleanupTask?.cancel()
         activeLaunchSource = source
@@ -569,9 +642,10 @@ final class AppState {
         case .done:
             menuBarStatus = .success(workflow.type)
 
-        case .error:
+        case .error(let message):
             menuBarStatus = .error(workflow.type)
             if activeLaunchSource == .hotkeyBackground {
+                lastHotkeyErrorText = message
                 activeWorkflow = nil
                 activePasteTarget = nil
                 page = .main

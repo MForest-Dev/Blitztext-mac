@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         appState.onMenuBarStatusChange = { [weak self] status in
             self?.menuBarStatusController.update(to: status)
         }
+        appState.hotkeyService.setAlternativeShortcuts(appState.appSettings.alternativeShortcuts)
         appState.hotkeyService.start()
 
         // Listen for popover dismiss requests (from auto-paste)
@@ -143,6 +144,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     nonisolated func popoverDidClose(_ notification: Notification) {
         Task { @MainActor in
             appState.isPopoverShown = false
+            appState.cancelShortcutRecording()
+            appState.lastHotkeyErrorText = nil
             switch appState.currentPhase {
             case .done, .error:
                 appState.resetCurrentWorkflow()

@@ -513,6 +513,7 @@ struct AccessSettingsView: View {
 struct CustomizeSettingsView: View {
     @Bindable var appState: AppState
     @State private var newTerm = ""
+    @State private var inputDeviceName: String?
 
     private var installedLocalModels: [LocalTranscriptionModel] {
         LocalTranscriptionService.installedModels()
@@ -520,6 +521,89 @@ struct CustomizeSettingsView: View {
 
     private var localModelOptions: [LocalTranscriptionModel] {
         LocalTranscriptionService.modelOptions()
+    }
+
+    private var alternativeShortcutsSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Alternative ohne fn (externe Tastatur)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Zur\u{00FC}cksetzen") {
+                    appState.resetAlternativeShortcuts()
+                }
+                .font(.system(size: 10.5, weight: .medium))
+                .buttonStyle(SubtleButtonStyle())
+            }
+
+            ForEach(WorkflowType.allCases) { type in
+                alternativeShortcutRow(type)
+            }
+
+            if let errorText = appState.shortcutErrorText {
+                Text(errorText)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onDisappear { appState.cancelShortcutRecording() }
+    }
+
+    private func alternativeShortcutRow(_ type: WorkflowType) -> some View {
+        let isRecording = appState.recordingShortcutType == type
+        let shortcut = appState.alternativeShortcut(for: type)
+        let isRejected = shortcut != nil && appState.hotkeyService.rejectedAlternatives.contains(type)
+
+        return HStack(spacing: 6) {
+            Button {
+                if isRecording {
+                    appState.cancelShortcutRecording()
+                } else {
+                    appState.startShortcutRecording(for: type)
+                }
+            } label: {
+                Text(isRecording ? "Tasten dr\u{00FC}cken \u{2026}" : (shortcut?.displayLabel ?? "Festlegen"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isRecording ? Color.blue : (shortcut == nil ? Color.secondary : Color.primary))
+                    .lineLimit(1)
+                    .frame(width: 112, height: 22)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(isRecording ? Color.blue : Color.primary.opacity(0.1), lineWidth: 0.8)
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Klicken und neue Tastenkombination dr\u{00FC}cken, Escape bricht ab")
+
+            Text(appState.displayName(for: type))
+                .font(.system(size: 11.5, weight: .medium))
+                .lineLimit(1)
+
+            Spacer()
+
+            if isRejected {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+                    .help("macOS hat dieses K\u{00FC}rzel abgelehnt. Bitte ein anderes w\u{00E4}hlen.")
+            }
+
+            if shortcut != nil {
+                Button {
+                    appState.clearAlternativeShortcut(for: type)
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(SubtleButtonStyle())
+                .help("K\u{00FC}rzel entfernen")
+            }
+        }
     }
 
     var body: some View {
@@ -611,6 +695,8 @@ struct CustomizeSettingsView: View {
                     }
                 }
 
+                alternativeShortcutsSection
+
                 // Mode picker
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Modus")
@@ -625,6 +711,34 @@ struct CustomizeSettingsView: View {
                     .pickerStyle(.segmented)
                 }
             }
+
+            // MARK: Mikrofon
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLabel(text: "Mikrofon")
+
+                HStack(spacing: 6) {
+                    Image(systemName: inputDeviceName == nil ? "mic.slash.fill" : "mic.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(inputDeviceName == nil ? .orange : .green)
+                    Text(inputDeviceName ?? "Kein Mikrofon gefunden")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .lineLimit(1)
+                    Spacer()
+                    Button("Ton-Einstellungen") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    .font(.system(size: 10.5, weight: .medium))
+                    .buttonStyle(SubtleButtonStyle())
+                }
+
+                Text("Blitztext nutzt das Eingabeger\u{00E4}t von macOS. Bei zugeklapptem MacBook ist das interne Mikrofon aus.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .onAppear { inputDeviceName = AudioInputDevice.currentName }
 
             // MARK: Blitztext+
             VStack(alignment: .leading, spacing: 10) {

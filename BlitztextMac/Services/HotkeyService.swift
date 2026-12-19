@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import Cocoa
 import Observation
 
@@ -36,6 +37,17 @@ final class HotkeyService {
     private var keyMonitor: Any?
     private var activeCombo: WorkflowType?  // Which combo is currently held
 
+    // Alternativ-Kürzel (ohne fn), systemweit über Carbon registriert
+    private static let hotKeySignature: OSType = 0x424C_5458  // "BLTX"
+    private var alternativeShortcuts: [WorkflowType: HotkeyShortcut] = [:]
+    private var hotKeyRefs: [EventHotKeyRef] = []
+    private var hotKeyHandler: EventHandlerRef?
+    private var activeAlternative: WorkflowType?
+    private var alternativesSuspended = false
+
+    /// Kürzel, die macOS abgelehnt hat (z. B. weil eine andere App sie exklusiv belegt).
+    private(set) var rejectedAlternatives: Set<WorkflowType> = []
+
     var onHotkeyEvent: ((HotkeyEvent) -> Void)?
 
     func start() {
@@ -58,6 +70,8 @@ final class HotkeyService {
                 }
             }
         }
+        installHotKeyHandler()
+        registerAlternatives()
     }
 
     func stop() {
@@ -67,9 +81,125 @@ final class HotkeyService {
         globalMonitor = nil
         localMonitor = nil
         keyMonitor = nil
+        unregisterAlternatives()
+        if let hotKeyHandler { RemoveEventHandler(hotKeyHandler) }
+        hotKeyHandler = nil
     }
 
+    // MARK: - Alternative Shortcuts
+
+    func setAlternativeShortcuts(_ shortcuts: [String: HotkeyShortcut]) {
+        alternativeShortcuts = [:]
+        for (key, shortcut) in shortcuts {
+            guard let type = WorkflowType(rawValue: key) else { continue }
+            alternativeShortcuts[type] = shortcut
+        }
+        registerAlternatives()
+    }
+
+    /// Während der Nutzer ein neues Kürzel eingibt, dürfen die alten nicht auslösen.
+    func setAlternativesSuspended(_ suspended: Bool) {
+        guard alternativesSuspended != suspended else { return }
+        alternativesSuspended = suspended
+        registerAlternatives()
+    }
+
+    private func installHotKeyHandler() {
+        guard hotKeyHandler == nil else { return }
+
+        var eventTypes = [
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
+        ]
+        InstallEventHandler(
+            GetApplicationEventTarget(),
+            { _, event, userData in
+                guard let event, let userData else { return OSStatus(eventNotHandledErr) }
+
+                var hotKeyID = EventHotKeyID()
+                let status = GetEventParameter(
+                    event,
+                    EventParamName(kEventParamDirectObject),
+                    EventParamType(typeEventHotKeyID),
+                    nil,
+                    MemoryLayout<EventHotKeyID>.size,
+                    nil,
+                    &hotKeyID
+                )
+                guard status == noErr else { return status }
+
+                let index = Int(hotKeyID.id)
+                let isPressed = GetEventKind(event) == UInt32(kEventHotKeyPressed)
+                let service = Unmanaged<HotkeyService>.fromOpaque(userData).takeUnretainedValue()
+                // Carbon liefert Hotkey-Events immer auf dem Main Thread.
+                MainActor.assumeIsolated {
+                    service.handleAlternative(index: index, isPressed: isPressed)
+                }
+                return noErr
+            },
+            eventTypes.count,
+            &eventTypes,
+            Unmanaged.passUnretained(self).toOpaque(),
+            &hotKeyHandler
+        )
+    }
+
+    private func registerAlternatives() {
+        unregisterAlternatives()
+        guard hotKeyHandler != nil, !alternativesSuspended else { return }
+
+        var rejected: Set<WorkflowType> = []
+        for (index, type) in WorkflowType.allCases.enumerated() {
+            guard let shortcut = alternativeShortcuts[type] else { continue }
+
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(
+                shortcut.keyCode,
+                shortcut.modifiers,
+                EventHotKeyID(signature: Self.hotKeySignature, id: UInt32(index)),
+                GetApplicationEventTarget(),
+                0,
+                &ref
+            )
+            if status == noErr, let ref {
+                hotKeyRefs.append(ref)
+            } else {
+                rejected.insert(type)
+            }
+        }
+        rejectedAlternatives = rejected
+    }
+
+    private func unregisterAlternatives() {
+        hotKeyRefs.forEach { UnregisterEventHotKey($0) }
+        hotKeyRefs = []
+
+        // Das Loslassen käme nach dem Abmelden nicht mehr an.
+        if let type = activeAlternative {
+            activeAlternative = nil
+            onHotkeyEvent?(.up(type))
+        }
+    }
+
+    private func handleAlternative(index: Int, isPressed: Bool) {
+        guard WorkflowType.allCases.indices.contains(index) else { return }
+        let type = WorkflowType.allCases[index]
+
+        if isPressed {
+            guard activeCombo == nil, activeAlternative == nil else { return }
+            activeAlternative = type
+            onHotkeyEvent?(.down(type))
+        } else if activeAlternative == type {
+            activeAlternative = nil
+            onHotkeyEvent?(.up(type))
+        }
+    }
+
+    // MARK: - fn Combos
+
     private func handleFlags(_ event: NSEvent) {
+        guard activeAlternative == nil else { return }
+
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
         // fn + Shift + Control -> local transcription
@@ -126,6 +256,7 @@ final class HotkeyService {
 
     private func handleEscape() {
         activeCombo = nil
+        activeAlternative = nil
         onHotkeyEvent?(.cancel)
     }
 }
