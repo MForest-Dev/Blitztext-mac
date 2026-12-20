@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 enum MenuBarStatus: Equatable {
     case idle
@@ -62,7 +63,7 @@ final class MenuBarStatusController {
 
     private func renderCurrentStatus() {
         guard let button else { return }
-        let rendered = MenuBarRingIcon.makeImage(for: currentStatus, phase: phase)
+        let rendered = MenuBarIcon.makeImage(for: currentStatus, phase: phase)
         rendered.image.isTemplate = rendered.isTemplate
         button.image = rendered.image
         button.toolTip = tooltip(for: currentStatus)
@@ -94,9 +95,9 @@ final class MenuBarStatusController {
     }
 }
 
-// MARK: - Ring Icon Renderer
+// MARK: - Icon Renderer
 
-private enum MenuBarRingIcon {
+private enum MenuBarIcon {
     struct Rendered {
         let image: NSImage
         let isTemplate: Bool
@@ -110,25 +111,25 @@ private enum MenuBarRingIcon {
     static func makeImage(for status: MenuBarStatus, phase: Double) -> Rendered {
         switch status {
         case .idle:
-            // Monochrome template ring — adapts to light/dark menu bar.
-            return Rendered(image: ring(color: .black, alpha: 1.0), isTemplate: true)
+            // Monochrome template mark — adapts to light/dark menu bar.
+            return Rendered(image: mark(color: .black, alpha: 1.0), isTemplate: true)
 
         case .processing:
             // Gentle monochrome breathing while the result is being prepared.
             let alpha = 0.55 + 0.45 * pulse(phase, period: 1.4)
-            return Rendered(image: ring(color: .black, alpha: alpha), isTemplate: true)
+            return Rendered(image: mark(color: .black, alpha: alpha), isTemplate: true)
 
         case .recording:
-            // Yellow breathing ring with a soft halo.
+            // Yellow breathing mark with a soft halo.
             let alpha = 0.45 + 0.55 * pulse(phase, period: 1.0)
-            let image = ring(color: recordingYellow, alpha: alpha, haloAlpha: alpha * 0.45)
+            let image = mark(color: recordingYellow, alpha: alpha, haloAlpha: alpha * 0.45)
             return Rendered(image: image, isTemplate: false)
 
         case .success:
-            return Rendered(image: ring(color: successGreen, alpha: 1.0), isTemplate: false)
+            return Rendered(image: mark(color: successGreen, alpha: 1.0), isTemplate: false)
 
         case .error:
-            return Rendered(image: ring(color: errorOrange, alpha: 1.0), isTemplate: false)
+            return Rendered(image: mark(color: errorOrange, alpha: 1.0), isTemplate: false)
         }
     }
 
@@ -138,31 +139,21 @@ private enum MenuBarRingIcon {
         return (x + 1) / 2
     }
 
-    private static func ring(
+    private static func mark(
         color: NSColor,
         alpha: CGFloat,
         haloAlpha: CGFloat = 0
     ) -> NSImage {
-        let image = NSImage(size: size, flipped: false) { bounds in
-            let inset: CGFloat = 3.4
-            let lineWidth: CGFloat = 1.7
-            let rect = bounds.insetBy(dx: inset, dy: inset)
-
+        // Gespiegelt, weil SwiftUI-Pfade von oben nach unten laufen.
+        NSImage(size: size, flipped: true) { bounds in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
             if haloAlpha > 0 {
-                let haloRect = rect.insetBy(dx: -1.4, dy: -1.4)
-                let haloPath = NSBezierPath(ovalIn: haloRect)
-                color.withAlphaComponent(haloAlpha).setStroke()
-                haloPath.lineWidth = 2.2
-                haloPath.stroke()
+                context.setShadow(offset: .zero, blur: 3, color: color.withAlphaComponent(haloAlpha).cgColor)
             }
-
-            let path = NSBezierPath(ovalIn: rect)
-            color.withAlphaComponent(alpha).setStroke()
-            path.lineWidth = lineWidth
-            path.stroke()
+            context.addPath(BlitzMark().path(in: bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath)
+            context.setFillColor(color.withAlphaComponent(alpha).cgColor)
+            context.fillPath()
             return true
         }
-        image.size = size
-        return image
     }
 }

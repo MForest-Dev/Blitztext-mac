@@ -20,9 +20,19 @@ enum LLMError: LocalizedError {
     }
 }
 
-enum RewriteModel: String {
-    case fastEdit = "gpt-4o-mini"
-    case rageMode = "gpt-4o"
+enum RewriteModel {
+    case fastEdit
+    case rageMode
+
+    var name: String { "gpt-6-luna" }
+
+    /// Korrigieren braucht kein Nachdenken, das Umformulieren von Ärger ein wenig.
+    var reasoningEffort: String {
+        switch self {
+        case .fastEdit: return "none"
+        case .rageMode: return "low"
+        }
+    }
 }
 
 private struct OpenAIChatRequest: Encodable {
@@ -33,7 +43,13 @@ private struct OpenAIChatRequest: Encodable {
 
     let model: String
     let messages: [Message]
-    let temperature: Double
+    let reasoningEffort: String
+
+    enum CodingKeys: String, CodingKey {
+        case model
+        case messages
+        case reasoningEffort = "reasoning_effort"
+    }
 }
 
 private struct OpenAIChatResponse: Decodable {
@@ -76,8 +92,7 @@ enum LLMService {
         try await complete(
             text: text,
             systemPrompt: buildSystemPrompt(settings: settings),
-            model: model,
-            temperature: 0.3
+            model: model
         )
     }
 
@@ -89,8 +104,7 @@ enum LLMService {
         try await complete(
             text: text,
             systemPrompt: systemPrompt,
-            model: model,
-            temperature: 0.4
+            model: model
         )
     }
 
@@ -102,28 +116,26 @@ enum LLMService {
         try await complete(
             text: text,
             systemPrompt: buildEmojiSystemPrompt(density: settings.emojiDensity),
-            model: model,
-            temperature: 0.3
+            model: model
         )
     }
 
     private static func complete(
         text: String,
         systemPrompt: String,
-        model: RewriteModel,
-        temperature: Double
+        model: RewriteModel
     ) async throws -> String {
         guard let apiKey = KeychainService.load(key: .openAIAPIKey) else {
             throw LLMError.notConfigured
         }
 
         let payload = OpenAIChatRequest(
-            model: model.rawValue,
+            model: model.name,
             messages: [
                 .init(role: "system", content: systemPrompt),
                 .init(role: "user", content: text),
             ],
-            temperature: temperature
+            reasoningEffort: model.reasoningEffort
         )
 
         var request = URLRequest(url: chatCompletionsURL)

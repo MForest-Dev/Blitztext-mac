@@ -8,6 +8,8 @@ final class LaunchAtLoginService {
     var isEnabled = false
     var helperText = "Blitztext startet nicht automatisch."
     var errorText: String?
+    /// Nur gesetzt, wenn etwas zu tun ist.
+    var attentionText: String?
 
     init() {
         refresh()
@@ -15,6 +17,7 @@ final class LaunchAtLoginService {
 
     func refresh() {
         let status = SMAppService.mainApp.status
+        attentionText = nil
 
         switch status {
         case .enabled:
@@ -26,6 +29,7 @@ final class LaunchAtLoginService {
         case .requiresApproval:
             isEnabled = true
             helperText = "Noch in den Systemeinstellungen freigeben."
+            attentionText = helperText
         case .notRegistered:
             isEnabled = false
             helperText = "Blitztext startet nicht automatisch."

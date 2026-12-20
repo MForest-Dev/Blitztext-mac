@@ -2,83 +2,46 @@ import SwiftUI
 
 struct MenuBarView: View {
     @Bindable var appState: AppState
-    @State private var pulse = false
 
     var body: some View {
+        VStack(spacing: 0) {
+            switch appState.page {
+            case .main: mainPage
+            case .onboarding: onboardingPage
+            case .settings: settingsPage
+            case .workflow: workflowPage
+            }
+        }
+        .frame(width: 380)
+        .background { background.ignoresSafeArea() }
+        .environment(\.colorScheme, .dark)
+        .tint(BlitzPalette.blue)
+        .animation(.easeInOut(duration: 0.18), value: appState.page)
+    }
+
+    // MARK: - Background
+
+    private var background: some View {
         ZStack {
-            VisualEffectBackground()
-            ambientGlow
-            VStack(spacing: 0) {
-                switch appState.page {
-                case .main:
-                    mainPage
-                case .onboarding:
-                    onboardingPage
-                case .settings:
-                    settingsPage
-                case .workflow:
-                    workflowPage
-                }
-            }
+            VisualEffectBackground(material: .hudWindow)
+            BlitzPalette.surface.opacity(0.84)
+            RadialGradient(
+                colors: [glowColor.opacity(0.13), .clear],
+                center: .top,
+                startRadius: 0,
+                endRadius: 240
+            )
+            .animation(.easeInOut(duration: 0.4), value: glowColor)
         }
-        .frame(width: 340)
-        .animation(.easeInOut(duration: 0.2), value: appState.page)
-    }
-
-    // MARK: - Ambient Accent Glow
-
-    private var ambientAccent: Color {
-        switch appState.menuBarStatus {
-        case .recording(let type), .processing(let type):
-            return workflowIconColor(type)
-        case .success:
-            return .green
-        case .error:
-            return .orange
-        case .idle:
-            if let type = appState.activeWorkflow?.type {
-                return workflowIconColor(type)
-            }
-            return appState.appSettings.secureLocalModeEnabled ? .green : .blue
-        }
-    }
-
-    private var glowBaseIntensity: Double {
-        switch appState.menuBarStatus {
-        case .recording: return 0.18
-        case .processing: return 0.15
-        case .success, .error: return 0.16
-        case .idle: return 0.10
-        }
-    }
-
-    private var isRecordingStatus: Bool {
-        if case .recording = appState.menuBarStatus { return true }
-        return false
-    }
-
-    private var ambientGlow: some View {
-        RadialGradient(
-            colors: [ambientAccent.opacity(glowBaseIntensity), .clear],
-            center: .top,
-            startRadius: 0,
-            endRadius: 220
-        )
-        .blendMode(.plusLighter)
-        .opacity(isRecordingStatus ? (pulse ? 1.0 : 0.65) : 1.0)
         .allowsHitTesting(false)
-        .animation(.easeInOut(duration: 0.45), value: glowBaseIntensity)
-        .animation(.easeInOut(duration: 0.45), value: ambientAccent)
-        .onChange(of: isRecordingStatus) { _, recording in
-            if recording {
-                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
-                    pulse = true
-                }
-            } else {
-                withAnimation(.easeOut(duration: 0.3)) {
-                    pulse = false
-                }
-            }
+    }
+
+    private var glowColor: Color {
+        switch appState.menuBarStatus {
+        case .recording(let type), .processing(let type): return type.color
+        case .success: return BlitzPalette.green
+        case .error: return BlitzPalette.red
+        case .idle: return appState.appSettings.secureLocalModeEnabled ? BlitzPalette.green : BlitzPalette.blue
         }
     }
 
@@ -86,245 +49,144 @@ struct MenuBarView: View {
 
     private var mainPage: some View {
         VStack(spacing: 0) {
-            // Header
-            VStack(spacing: 0) {
-                // Top bar
-                HStack {
-                    HStack(spacing: 7) {
-                        Image(systemName: "circle")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 1.0, green: 0.82, blue: 0.28),
-                                        Color(red: 1.0, green: 0.62, blue: 0.12)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
+            mainHeader
+            Hairline()
 
-                        Text("Blitztext")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.primary)
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                notices
 
-                    Spacer()
-
-                    if appState.isConfigured {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(.green)
-                                .frame(width: 6, height: 6)
-                            Text("Bereit")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(.primary)
-                        }
-                    }
-
-                    Button {
-                        appState.page = .settings
-                    } label: {
-                        ZStack(alignment: .topTrailing) {
-                            Image(systemName: "gear")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.tertiary)
-                                .frame(width: 28, height: 28)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .fill(Color.primary.opacity(0.00001)) // hit target
-                                )
-                                .contentShape(Rectangle())
-
-                            if !appState.accessibilityPermissionGranted {
-                                Circle()
-                                    .fill(Color.orange)
-                                    .frame(width: 6, height: 6)
-                                    .offset(x: -4, y: 4)
-                            }
-                        }
-                    }
-                    .buttonStyle(SubtleButtonStyle())
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
-
-                // Status area — shown only when setup is still required;
-                // the configured "Bereit" indicator now lives inline in the top bar.
-                if !appState.isConfigured {
-                    unconfiguredHeader
-                }
-            }
-            .padding(.bottom, appState.isConfigured ? 8 : 16)
-            .background(
-                Color(nsColor: .controlBackgroundColor).opacity(0.18)
-            )
-
-            if BlitztextInstallLocationService.shouldOfferMoveToApplications {
-                installHintBanner
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 6)
-            }
-
-            transcriptionModePanel
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, appState.accessibilityPermissionGranted ? 6 : 4)
-
-            if !appState.accessibilityPermissionGranted {
-                accessibilityHintBanner
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 6)
-            }
-
-            if let errorText = appState.lastHotkeyErrorText {
-                Label(errorText, systemImage: "mic.slash.fill")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
-            }
-
-            // Workflow list
-            VStack(spacing: 0) {
+                sectionTitle("Diktieren")
                 ForEach(WorkflowType.mainMenuCases) { type in
-                    let enabled = appState.isWorkflowAvailable(type)
                     WorkflowRowView(
                         type: type,
-                        enabled: enabled,
-                        customName: appState.displayName(for: type),
+                        enabled: appState.isWorkflowAvailable(type),
+                        title: appState.displayName(for: type),
                         subtitle: appState.workflowSubtitle(for: type)
                     ) {
                         appState.startWorkflow(type)
                     }
                 }
+
+                sectionTitle("Verarbeitung")
+                transcriptionModeSection
+
+                historySection
             }
-            .padding(.vertical, 2)
+            .padding(.horizontal, 8)
+            .padding(.top, 2)
+            .padding(.bottom, 8)
 
-            historySection
-
-            appFooter
+            actionBar
         }
     }
 
-    // MARK: - Clipboard History
+    private var mainHeader: some View {
+        HStack(spacing: 8) {
+            BlitzMark()
+                .fill(
+                    LinearGradient(
+                        colors: [BlitzPalette.yellow, BlitzPalette.orange],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(width: 18, height: 18)
+
+            Text("Blitztext")
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(BlitzPalette.text)
+
+            Spacer()
+
+            Circle()
+                .fill(appState.isConfigured ? BlitzPalette.green : BlitzPalette.orange)
+                .frame(width: 6, height: 6)
+            Text(appState.isConfigured ? "Bereit" : "Einrichtung nötig")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(BlitzPalette.muted)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 44)
+    }
 
     @ViewBuilder
-    private var historySection: some View {
-        if !appState.clipboardHistory.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Verlauf")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-
-                    Spacer()
-
-                    Button {
-                        appState.clearHistory()
-                    } label: {
-                        Text("Leeren")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .buttonStyle(SubtleButtonStyle())
-                }
-
-                VStack(spacing: 4) {
-                    ForEach(appState.clipboardHistory.prefix(3)) { item in
-                        historyRow(item)
-                    }
-                }
+    private var notices: some View {
+        VStack(spacing: 6) {
+            if !appState.isConfigured {
+                NoticeCard(
+                    icon: "key.fill",
+                    title: "Noch kein Zugang hinterlegt.",
+                    detail: "Trage deinen OpenAI API Key ein oder installiere ein lokales Modell.",
+                    actionTitle: "Einrichten"
+                ) { appState.page = .settings }
             }
-            .padding(10)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(Color.primary.opacity(0.035))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
-            )
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-        }
-    }
-
-    private func historyRow(_ item: ClipboardHistoryItem) -> some View {
-        let copied = appState.lastCopiedHistoryID == item.id
-
-        return Button {
-            appState.copyHistoryItem(item)
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: copied ? "checkmark.circle.fill" : item.workflowType.icon)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(copied ? Color.green : workflowIconColor(item.workflowType))
-                    .frame(width: 16)
-
-                Text(item.text)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-
-                Spacer(minLength: 6)
-
-                Text(copied ? "Kopiert" : Self.relativeTime(item.createdAt))
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(copied ? AnyShapeStyle(Color.green) : AnyShapeStyle(.tertiary))
+            if BlitztextInstallLocationService.shouldOfferMoveToApplications {
+                NoticeCard(
+                    icon: "externaldrive.badge.plus",
+                    title: "Bitte nach /Applications verschieben.",
+                    detail: "Sonst entstehen leichter doppelte Login-Items oder uneinheitliche Updates.",
+                    actionTitle: "Prüfen"
+                ) { appState.page = .settings }
             }
-            .contentShape(Rectangle())
-            .padding(.vertical, 4)
-            .padding(.horizontal, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.primary.opacity(0.0001)) // hit target
-            )
+            if !appState.accessibilityPermissionGranted {
+                NoticeCard(
+                    icon: "hand.raised.fill",
+                    title: "Einfügen braucht Bedienungshilfen.",
+                    detail: "Nach Updates kann macOS die Freigabe neu verlangen.",
+                    actionTitle: "Öffnen"
+                ) { appState.requestAccessibilityPermission() }
+            }
+            if let errorText = appState.lastHotkeyErrorText {
+                NoticeCard(
+                    icon: "exclamationmark.triangle.fill",
+                    title: "Letzte Aufnahme",
+                    detail: errorText
+                )
+            }
         }
-        .buttonStyle(SubtleButtonStyle())
+        .padding(.top, hasNotices ? 8 : 0)
     }
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        return formatter
-    }()
-
-    private static func relativeTime(_ date: Date) -> String {
-        relativeFormatter.localizedString(for: date, relativeTo: Date())
+    private var hasNotices: Bool {
+        !appState.isConfigured
+            || !appState.accessibilityPermissionGranted
+            || appState.lastHotkeyErrorText != nil
+            || BlitztextInstallLocationService.shouldOfferMoveToApplications
     }
 
-    private var transcriptionModePanel: some View {
-        let modelOptions = LocalTranscriptionService.modelOptions()
-        let selectedModelInstalled = appState.selectedLocalModelIsInstalled
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(BlitzPalette.muted)
+            .padding(.horizontal, 8)
+            .padding(.top, 10)
+            .padding(.bottom, 4)
+    }
+
+    // MARK: - Transcription Mode
+
+    private var transcriptionModeSection: some View {
+        let isLocal = appState.appSettings.secureLocalModeEnabled
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: appState.appSettings.secureLocalModeEnabled ? "lock.shield.fill" : "network")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(appState.appSettings.secureLocalModeEnabled ? .green : .blue)
-                    .frame(width: 22, height: 22)
+                IconTile(
+                    systemName: isLocal ? "lock.fill" : "network",
+                    color: isLocal ? BlitzPalette.green : BlitzPalette.blue
+                )
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(appState.appSettings.secureLocalModeEnabled ? "Sicherer lokaler Modus" : "Online Whisper")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.primary)
+                Text(isLocal ? "Lokal" : "Online")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(BlitzPalette.text)
 
-                    Text(modePanelSubtitle(selectedModelInstalled: selectedModelInstalled))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(modeSubtitle)
+                    .font(.system(size: 12))
+                    .foregroundStyle(BlitzPalette.faint)
+                    .lineLimit(1)
 
                 Spacer(minLength: 4)
 
-                Toggle("", isOn: Binding(
+                Toggle("Sicherer lokaler Modus", isOn: Binding(
                     get: { appState.appSettings.secureLocalModeEnabled },
                     set: { newValue in
                         if newValue {
@@ -336,870 +198,283 @@ struct MenuBarView: View {
                 ))
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .controlSize(.small)
+                .controlSize(.mini)
+                .tint(BlitzPalette.green)
                 .disabled(appState.isDownloadingLocalModel)
+                .help("Sicherer lokaler Modus: Nichts verlässt diesen Mac")
+            }
+            .frame(height: 38)
+
+            if isLocal {
+                localModelControls
+            }
+        }
+        .padding(.horizontal, 8)
+    }
+
+    @ViewBuilder
+    private var localModelControls: some View {
+        HStack(spacing: 8) {
+            Text("Modell")
+                .font(.system(size: 11.5))
+                .foregroundStyle(BlitzPalette.muted)
+
+            Picker("Modell", selection: Binding(
+                get: { appState.selectedLocalModelName },
+                set: { appState.appSettings.selectedLocalTranscriptionModelName = $0 }
+            )) {
+                ForEach(LocalTranscriptionService.modelOptions()) { model in
+                    Text(model.shortDisplayName).tag(model.id)
+                }
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            .frame(maxWidth: .infinity)
+            .disabled(appState.isDownloadingLocalModel)
+        }
+        .padding(.leading, 34)
+
+        if let progress = appState.localModelDownloadProgress {
+            ProgressView(value: progress)
+                .padding(.leading, 34)
+        } else if !appState.selectedLocalModelIsInstalled {
+            Button(appState.localModelDownloadButtonTitle) {
+                appState.installSelectedLocalModel()
+            }
+            .buttonStyle(ChipButtonStyle())
+            .padding(.leading, 34)
+        }
+
+        if let errorText = appState.localModelDownloadErrorText {
+            Text(errorText)
+                .font(.system(size: 10.5))
+                .foregroundStyle(BlitzPalette.red)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 34)
+        }
+    }
+
+    private var modeSubtitle: String {
+        guard appState.appSettings.secureLocalModeEnabled else {
+            return "Läuft über OpenAI."
+        }
+        if appState.isDownloadingLocalModel {
+            return appState.localModelDownloadStatusText ?? "Modell wird geladen."
+        }
+        return appState.selectedLocalModelIsInstalled
+            ? "Nichts verlässt diesen Mac."
+            : "Modell fehlt noch."
+    }
+
+    // MARK: - Clipboard History
+
+    @ViewBuilder
+    private var historySection: some View {
+        if !appState.clipboardHistory.isEmpty {
+            HStack {
+                sectionTitle("Verlauf")
+                Spacer()
+                Button("Leeren") { appState.clearHistory() }
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(BlitzPalette.faint)
+                    .buttonStyle(SubtleButtonStyle())
+                    .padding(.trailing, 8)
+                    .padding(.top, 6)
             }
 
-            if appState.appSettings.secureLocalModeEnabled {
-                HStack(spacing: 8) {
-                    Text("Modell")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+            ForEach(appState.clipboardHistory.prefix(3)) { item in
+                HistoryRow(item: item, isCopied: appState.lastCopiedHistoryID == item.id) {
+                    appState.copyHistoryItem(item)
+                }
+            }
+        }
+    }
 
-                    Picker("", selection: Binding(
-                        get: { appState.selectedLocalModelName },
-                        set: { appState.appSettings.selectedLocalTranscriptionModelName = $0 }
-                    )) {
-                        ForEach(modelOptions) { model in
-                            Text(model.shortDisplayName).tag(model.id)
+    // MARK: - Action Bar
+
+    private var actionBar: some View {
+        VStack(spacing: 0) {
+            Hairline()
+            HStack {
+                Button {
+                    appState.page = .settings
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 11))
+                        Text("Einstellungen")
+                        if !appState.accessibilityPermissionGranted {
+                            Circle()
+                                .fill(BlitzPalette.orange)
+                                .frame(width: 6, height: 6)
                         }
                     }
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
-                    .controlSize(.small)
-                    .disabled(appState.isDownloadingLocalModel)
+                    .contentShape(Rectangle())
                 }
-
-                if let progress = appState.localModelDownloadProgress {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ProgressView(value: progress)
-                        Text(appState.localModelDownloadStatusText ?? "Modell wird geladen...")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                    }
-                } else if !selectedModelInstalled {
-                    Button(appState.localModelDownloadButtonTitle) {
-                        appState.installSelectedLocalModel()
-                    }
-                    .controlSize(.small)
-                }
-
-                if let errorText = appState.localModelDownloadErrorText {
-                    Text(errorText)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color.primary.opacity(0.035))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
-        )
-    }
-
-    private func modePanelSubtitle(selectedModelInstalled: Bool) -> String {
-        if appState.appSettings.secureLocalModeEnabled {
-            if appState.isDownloadingLocalModel {
-                return appState.localModelDownloadStatusText ?? "Lokales Modell wird geladen."
-            }
-            if selectedModelInstalled {
-                return "Lokal mit \(appState.selectedLocalModelDisplayName)."
-            }
-            return "\(appState.selectedLocalModelDisplayName) ist noch nicht installiert."
-        }
-
-        return "Blitztext nutzt gerade die OpenAI-Transkription."
-    }
-
-    private var accessibilityHintBanner: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "hand.raised.fill")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.orange)
-                .frame(width: 18, height: 18)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Einfügen braucht Bedienungshilfen.")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.primary)
-
-                Text("Nach Updates kann macOS die Freigabe neu verlangen.")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 0)
-
-            Button("Öffnen") {
-                appState.requestAccessibilityPermission()
-            }
-            .font(.system(size: 10.5, weight: .medium))
-            .buttonStyle(SubtleButtonStyle())
-        }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color.orange.opacity(0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Color.orange.opacity(0.12), lineWidth: 0.5)
-        )
-    }
-
-    private var configuredHeader: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(.green)
-                .frame(width: 7, height: 7)
-            Text("Bereit")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.primary)
-        }
-    }
-
-    private var installHintBanner: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "externaldrive.badge.plus")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.orange)
-                .frame(width: 18, height: 18)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Für sauberen Anmeldestart nach /Applications verschieben.")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.primary)
-
-                Text("Sonst entstehen leichter doppelte Login-Items oder uneinheitliche Updates.")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 0)
-
-            Button("Prüfen") {
-                appState.page = .settings
-            }
-            .font(.system(size: 10.5, weight: .medium))
-            .buttonStyle(SubtleButtonStyle())
-        }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color.orange.opacity(0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Color.orange.opacity(0.12), lineWidth: 0.5)
-        )
-    }
-
-    private var onboardingPage: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Willkommen bei Blitztext")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.primary)
 
                 Spacer()
 
-                Button("Später") {
-                    appState.page = .main
-                }
-                .font(.system(size: 11, weight: .medium))
-                .buttonStyle(SubtleButtonStyle())
-                .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
-            .background(
-                Color(nsColor: .controlBackgroundColor).opacity(0.18)
-            )
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(Color.blue.opacity(0.1))
-                            .frame(width: 42, height: 42)
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.blue)
-                    }
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Einmal einrichten, dann direkt loslegen.")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.primary)
-                        Text("Eigenen OpenAI API Key eintragen. Danach sprechen und einfügen.")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 10) {
-                    if BlitztextInstallLocationService.shouldOfferMoveToApplications {
-                        onboardingInstallCard
-                    }
-
-                    onboardingStep(number: "1", title: "OpenAI Key speichern", detail: "Öffne die Einstellungen und trage deinen eigenen OpenAI API Key ein.")
-                    onboardingStep(number: "2", title: "Berechtigungen erlauben", detail: "Mikrofon und Bedienungshilfen für das Einfügen freigeben.")
-                    onboardingStep(number: "3", title: "Workflow wählen", detail: "Blitztext oder einen der Verbesserer-Workflows direkt aus der Menüleiste starten.")
-                }
-
-                HStack(spacing: 8) {
-                    Button {
-                        appState.page = .settings
-                    } label: {
-                        Text("Jetzt einrichten")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 7)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(Color.primary.opacity(0.06))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                            )
-                    }
-                    .buttonStyle(SubtleButtonStyle())
-
-                    Text("Du findest alles später im Zahnrad.")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                Button("Beenden") {
+                    NSApplication.shared.terminate(nil)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-
-            Spacer(minLength: 0)
-
-            appFooter
-        }
-    }
-
-    private var unconfiguredHeader: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(Color.orange.opacity(0.1))
-                    .frame(width: 40, height: 40)
-                Image(systemName: "key.fill")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.orange)
-            }
-
-            VStack(spacing: 4) {
-                Text("Einrichtung n\u{00F6}tig")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.primary)
-
-                Text("\u{00D6}ffne die Einstellungen und hinterlege deine Zugangsdaten, um loszulegen.")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(nil)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 20)
-            }
-
-            Button {
-                appState.page = .settings
-            } label: {
-                Text("Einstellungen \u{00F6}ffnen")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 7)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.primary.opacity(0.06))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                    )
-            }
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(BlitzPalette.muted)
             .buttonStyle(SubtleButtonStyle())
+            .padding(.horizontal, 16)
+            .frame(height: 38)
+            .background(Color.white.opacity(0.03))
         }
     }
 
-    private func onboardingStep(number: String, title: String, detail: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(number)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 18, height: 18)
-                .background(
-                    Circle()
-                        .fill(Color.primary.opacity(0.05))
-                )
+    // MARK: - Sub Page Header
 
-            VStack(alignment: .leading, spacing: 2) {
+    private func pageHeader<Trailing: View>(
+        title: String,
+        onBack: @escaping () -> Void,
+        @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(BlitzPalette.muted)
+                        .frame(width: 24, height: 24)
+                        .background(BlitzPalette.control, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(SubtleButtonStyle())
+                .accessibilityLabel("Zurück")
+
                 Text(title)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.primary)
-                Text(detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(BlitzPalette.text)
+
+                Spacer()
+                trailing()
             }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            Hairline()
         }
-    }
-
-    private var onboardingInstallCard: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "arrow.down.app")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.orange)
-                .frame(width: 18, height: 18)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Lege Blitztext zuerst nach /Applications.")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.primary)
-
-                Text("Das hält Anmeldestart, spätere Updates und das Entfernen sauber auf einer einzigen App-Kopie.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color.orange.opacity(0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Color.orange.opacity(0.12), lineWidth: 0.5)
-        )
     }
 
     // MARK: - Settings Page
 
     private var settingsPage: some View {
         VStack(spacing: 0) {
-            // Header bar
-            HStack {
-                Button {
-                    appState.page = .main
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text("Zur\u{00FC}ck")
-                            .font(.system(size: 12))
-                    }
-                    .foregroundStyle(.secondary)
-                }
-                .buttonStyle(SubtleButtonStyle())
-
-                Spacer()
-
-                Text("Einstellungen")
-                    .font(.system(size: 12, weight: .semibold))
-
-                Spacer()
-                settingsQuickAction
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-
-            Divider()
-
+            pageHeader(title: "Einstellungen", onBack: { appState.page = .main }) { EmptyView() }
             SettingsContentView(appState: appState)
-
-            Spacer(minLength: 0)
-
-            appFooter
-        }
-    }
-
-    @ViewBuilder
-    private var settingsQuickAction: some View {
-        if !appState.accessibilityPermissionGranted {
-            Button {
-                appState.requestAccessibilityPermission()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "hand.raised")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text("Rechte")
-                        .font(.system(size: 12))
-                }
-                .foregroundStyle(.orange)
-            }
-            .buttonStyle(SubtleButtonStyle())
-        } else {
-            Color.clear.frame(width: 58, height: 18)
         }
     }
 
     // MARK: - Workflow Page
 
+    @ViewBuilder
     private var workflowPage: some View {
+        if let workflow = appState.activeWorkflow {
+            pageHeader(
+                title: appState.displayName(for: workflow.type),
+                onBack: { appState.resetCurrentWorkflow() }
+            ) {
+                IconTile(systemName: workflow.type.icon, color: workflow.type.color)
+            }
+            WorkflowActiveView(workflow: workflow) {
+                appState.cancelCurrentWorkflow()
+            }
+        }
+    }
+
+    // MARK: - Onboarding Page
+
+    private var onboardingPage: some View {
         VStack(spacing: 0) {
-            if let workflow = appState.activeWorkflow {
-                // Header bar
-                HStack {
-                    Button {
-                        appState.resetCurrentWorkflow()
-                    } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 10, weight: .semibold))
-                            Text("Zur\u{00FC}ck")
-                                .font(.system(size: 12))
-                        }
-                        .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(SubtleButtonStyle())
-
-                    Spacer()
-
-                    HStack(spacing: 5) {
-                        Image(systemName: workflow.type.icon)
-                            .font(.system(size: 11))
-                            .foregroundStyle(workflowIconColor(workflow.type))
-                        Text(appState.displayName(for: workflow.type))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-
-                Divider()
-
-                // Content
-                switch workflow.type {
-                case .transcription, .localTranscription:
-                    if let w = workflow as? TranscriptionWorkflow {
-                        TranscriptionActiveView(workflow: w)
-                    }
-                case .textImprover:
-                    if let w = workflow as? TextImprovementWorkflow {
-                        TextImproverActiveView(workflow: w)
-                    }
-                case .dampfAblassen:
-                    if let w = workflow as? DampfAblassenWorkflow {
-                        DampfAblassenActiveView(workflow: w)
-                    }
-                case .emojiText:
-                    if let w = workflow as? EmojiTextWorkflow {
-                        EmojiTextActiveView(workflow: w)
-                    }
-                }
-
-                Spacer(minLength: 0)
-
-                appFooter
+            pageHeader(title: "Willkommen bei Blitztext", onBack: { appState.page = .main }) {
+                EmptyView()
             }
+
+            VStack(alignment: .leading, spacing: 14) {
+                if BlitztextInstallLocationService.shouldOfferMoveToApplications {
+                    NoticeCard(
+                        icon: "arrow.down.app",
+                        title: "Lege Blitztext zuerst nach /Applications.",
+                        detail: "So bleiben Anmeldestart, Updates und Entfernen auf einer einzigen App-Kopie."
+                    )
+                }
+
+                onboardingStep("1", title: "OpenAI Key speichern", detail: "Trage in den Einstellungen deinen eigenen OpenAI API Key ein.")
+                onboardingStep("2", title: "Berechtigungen erlauben", detail: "Gib Mikrofon und Bedienungshilfen für das Einfügen frei.")
+                onboardingStep("3", title: "Lossprechen", detail: "Starte einen Modus aus der Menüleiste oder per Tastenkürzel.")
+
+                Button("Jetzt einrichten") { appState.page = .settings }
+                    .buttonStyle(ChipButtonStyle(isWide: true))
+            }
+            .padding(16)
         }
     }
 
-    private var appFooter: some View {
-        HStack {
-            Spacer()
-            Button("Beenden") {
-                NSApplication.shared.terminate(nil)
+    private func onboardingStep(_ number: String, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            KeyCap(label: number)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(BlitzPalette.text)
+                Text(detail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(BlitzPalette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(.quaternary)
-            .buttonStyle(SubtleButtonStyle())
-            Spacer()
-        }
-        .padding(.vertical, 8)
-    }
-
-    private func workflowIconColor(_ type: WorkflowType) -> Color {
-        switch type {
-        case .transcription: return .blue
-        case .localTranscription: return .green
-        case .textImprover: return .purple
-        case .dampfAblassen: return .orange
-        case .emojiText: return .cyan
         }
     }
 }
 
-// MARK: - Subtle Button Style
+// MARK: - History Row
 
-struct SubtleButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.5 : 1.0)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
-    }
-}
+private struct HistoryRow: View {
+    let item: ClipboardHistoryItem
+    let isCopied: Bool
+    let action: () -> Void
 
-// MARK: - Transcription Active View
+    @State private var isHovered = false
 
-struct TranscriptionActiveView: View {
-    @Bindable var workflow: TranscriptionWorkflow
+    private static let relativeFormatter: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter
+    }()
 
     var body: some View {
-        VStack(spacing: 0) {
-            switch workflow.phase {
-            case .idle, .running:
-                if workflow.isRecording {
-                    recordingView(onStop: { workflow.stop() })
-                } else {
-                    processingView(message: "Wird transkribiert \u{2026}")
-                }
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: isCopied ? "checkmark" : item.workflowType.icon)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(isCopied ? BlitzPalette.green : item.workflowType.color)
+                    .frame(width: 24)
 
-            case .done(let text):
-                autoPasteView(text: text)
+                Text(item.text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(BlitzPalette.text)
+                    .lineLimit(1)
 
-            case .error(let msg):
-                errorView(message: msg) {
-                    workflow.reset()
-                    workflow.start()
-                }
+                Spacer(minLength: 6)
+
+                Text(isCopied ? "Kopiert" : Self.relativeFormatter.localizedString(for: item.createdAt, relativeTo: Date()))
+                    .font(.system(size: 11))
+                    .foregroundStyle(isCopied ? BlitzPalette.green : BlitzPalette.faint)
+                    .fixedSize()
             }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
-    }
-
-    @ViewBuilder
-    private func recordingView(onStop: @escaping () -> Void) -> some View {
-        VStack(spacing: 16) {
-            Spacer().frame(height: 20)
-
-            WaveformView(audioLevel: workflow.audioLevel, isRecording: true)
-                .frame(height: 44)
-                .padding(.horizontal, 24)
-
-            // Monochrome stop button
-            Button(action: onStop) {
-                ZStack {
-                    Circle()
-                        .strokeBorder(.primary.opacity(0.2), lineWidth: 1.5)
-                        .frame(width: 44, height: 44)
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(.primary.opacity(0.7))
-                        .frame(width: 14, height: 14)
-                }
-            }
-            .buttonStyle(.plain)
-
-            Text("Ich h\u{00F6}re zu \u{2026} Klicke zum Stoppen.")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-
-            Spacer().frame(height: 8)
-        }
-    }
-}
-
-// MARK: - Text Improver Active View
-
-struct TextImproverActiveView: View {
-    @Bindable var workflow: TextImprovementWorkflow
-
-    var body: some View {
-        VStack(spacing: 0) {
-            switch workflow.phase {
-            case .idle, .running:
-                if workflow.isRecording {
-                    recordingView(onStop: { workflow.stop() })
-                } else {
-                    VStack(spacing: 12) {
-                        Spacer().frame(height: 24)
-                        ProgressView()
-                            .scaleEffect(0.7)
-                            .controlSize(.small)
-                        if case .running(let msg) = workflow.phase {
-                            Text(msg)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(nil)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer().frame(height: 24)
-                    }
-                }
-
-            case .done(let text):
-                autoPasteView(text: text)
-
-            case .error(let msg):
-                errorView(message: msg) {
-                    workflow.reset()
-                    workflow.start()
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
-    }
-
-    @ViewBuilder
-    private func recordingView(onStop: @escaping () -> Void) -> some View {
-        VStack(spacing: 16) {
-            Spacer().frame(height: 20)
-
-            WaveformView(audioLevel: workflow.audioLevel, isRecording: true)
-                .frame(height: 44)
-                .padding(.horizontal, 24)
-
-            // Monochrome stop button
-            Button(action: onStop) {
-                ZStack {
-                    Circle()
-                        .strokeBorder(.primary.opacity(0.2), lineWidth: 1.5)
-                        .frame(width: 44, height: 44)
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(.primary.opacity(0.7))
-                        .frame(width: 14, height: 14)
-                }
-            }
-            .buttonStyle(.plain)
-
-            Text("Ich h\u{00F6}re zu \u{2026} Klicke zum Stoppen.")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-
-            Spacer().frame(height: 8)
-        }
-    }
-}
-
-// MARK: - Rage Mode Active View
-
-struct DampfAblassenActiveView: View {
-    @Bindable var workflow: DampfAblassenWorkflow
-
-    var body: some View {
-        VStack(spacing: 0) {
-            switch workflow.phase {
-            case .idle, .running:
-                if workflow.isRecording {
-                    recordingView(onStop: { workflow.stop() })
-                } else {
-                    VStack(spacing: 12) {
-                        Spacer().frame(height: 24)
-                        ProgressView()
-                            .scaleEffect(0.7)
-                            .controlSize(.small)
-                        if case .running(let msg) = workflow.phase {
-                            Text(msg)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(nil)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer().frame(height: 24)
-                    }
-                }
-
-            case .done(let text):
-                autoPasteView(text: text)
-
-            case .error(let msg):
-                errorView(message: msg) {
-                    workflow.reset()
-                    workflow.start()
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
-    }
-
-    @ViewBuilder
-    private func recordingView(onStop: @escaping () -> Void) -> some View {
-        VStack(spacing: 16) {
-            Spacer().frame(height: 20)
-
-            WaveformView(audioLevel: workflow.audioLevel, isRecording: true)
-                .frame(height: 44)
-                .padding(.horizontal, 24)
-
-            // Monochrome stop button
-            Button(action: onStop) {
-                ZStack {
-                    Circle()
-                        .strokeBorder(.primary.opacity(0.2), lineWidth: 1.5)
-                        .frame(width: 44, height: 44)
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(.primary.opacity(0.7))
-                        .frame(width: 14, height: 14)
-                }
-            }
-            .buttonStyle(.plain)
-
-            Text("Ich h\u{00F6}re zu \u{2026} Klicke zum Stoppen.")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-
-            Spacer().frame(height: 8)
-        }
-    }
-}
-
-// MARK: - Emoji Text Active View
-
-struct EmojiTextActiveView: View {
-    @Bindable var workflow: EmojiTextWorkflow
-
-    var body: some View {
-        VStack(spacing: 0) {
-            switch workflow.phase {
-            case .idle, .running:
-                if workflow.isRecording {
-                    recordingView(onStop: { workflow.stop() })
-                } else {
-                    VStack(spacing: 12) {
-                        Spacer().frame(height: 24)
-                        ProgressView()
-                            .scaleEffect(0.7)
-                            .controlSize(.small)
-                        if case .running(let msg) = workflow.phase {
-                            Text(msg)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(nil)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer().frame(height: 24)
-                    }
-                }
-
-            case .done(let text):
-                autoPasteView(text: text)
-
-            case .error(let msg):
-                errorView(message: msg) {
-                    workflow.reset()
-                    workflow.start()
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
-    }
-
-    @ViewBuilder
-    private func recordingView(onStop: @escaping () -> Void) -> some View {
-        VStack(spacing: 16) {
-            Spacer().frame(height: 20)
-
-            WaveformView(audioLevel: workflow.audioLevel, isRecording: true)
-                .frame(height: 44)
-                .padding(.horizontal, 24)
-
-            // Monochrome stop button
-            Button(action: onStop) {
-                ZStack {
-                    Circle()
-                        .strokeBorder(.primary.opacity(0.2), lineWidth: 1.5)
-                        .frame(width: 44, height: 44)
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(.primary.opacity(0.7))
-                        .frame(width: 14, height: 14)
-                }
-            }
-            .buttonStyle(.plain)
-
-            Text("Ich h\u{00F6}re zu \u{2026} Klicke zum Stoppen.")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-
-            Spacer().frame(height: 8)
-        }
-    }
-}
-
-// MARK: - Shared Result / Error Views
-
-private func processingView(message: String) -> some View {
-    VStack(spacing: 12) {
-        Spacer().frame(height: 24)
-        ProgressView()
-            .scaleEffect(0.7)
-            .controlSize(.small)
-        Text(message)
-            .font(.system(size: 11.5))
-            .foregroundStyle(.secondary)
-        Spacer().frame(height: 24)
-    }
-}
-
-private func autoPasteView(text: String) -> some View {
-    VStack(spacing: 12) {
-        Spacer().frame(height: 20)
-
-        ZStack {
-            Circle()
-                .fill(Color.green.opacity(0.1))
-                .frame(width: 44, height: 44)
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 24))
-                .foregroundStyle(.green)
-        }
-
-        Text("Eingef\u{00FC}gt")
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.primary)
-
-        Text(text)
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-            .lineLimit(3)
-            .multilineTextAlignment(.center)
             .padding(.horizontal, 8)
-
-        Spacer().frame(height: 12)
-    }
-}
-
-private func errorView(message: String, onRetry: @escaping () -> Void) -> some View {
-    VStack(spacing: 10) {
-        Spacer().frame(height: 16)
-
-        ZStack {
-            Circle()
-                .fill(Color.orange.opacity(0.1))
-                .frame(width: 40, height: 40)
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 18))
-                .foregroundStyle(.orange)
+            .frame(height: 30)
+            .background(
+                isHovered ? BlitzPalette.hover : .clear,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .contentShape(Rectangle())
         }
-
-        Text(message)
-            .font(.system(size: 11.5))
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .lineLimit(nil)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 8)
-
-        Button(action: onRetry) {
-            Text("Nochmal versuchen")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.primary.opacity(0.06))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                )
-        }
-        .buttonStyle(SubtleButtonStyle())
-
-        Spacer().frame(height: 4)
+        .buttonStyle(.plain)
+        .help("Erneut kopieren")
+        .onHover { isHovered = $0 }
     }
 }

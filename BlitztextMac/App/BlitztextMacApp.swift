@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var popover: NSPopover!
     private let menuBarStatusController = MenuBarStatusController()
     let appState = AppState()
+    private lazy var pillController = RecordingPillController(appState: appState) { [weak self] in
+        self?.appState.cancelCurrentWorkflow()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -30,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover = NSPopover()
         popover.behavior = .transient
         popover.delegate = self
+        popover.appearance = NSAppearance(named: .darkAqua)
         let hosting = NSHostingController(rootView: MenuBarView(appState: appState))
         hosting.sizingOptions = [.preferredContentSize]   // popover hugs the content
         popover.contentViewController = hosting
@@ -42,6 +46,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         appState.onMenuBarStatusChange = { [weak self] status in
             self?.menuBarStatusController.update(to: status)
+            self?.pillController.update(to: status)
+        }
+        appState.onPopoverVisibilityChange = { [weak self] in
+            self?.pillController.popoverVisibilityChanged()
         }
         appState.hotkeyService.setAlternativeShortcuts(appState.appSettings.alternativeShortcuts)
         appState.hotkeyService.start()
@@ -115,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func handleHotkeyCancel() {
-        appState.activeWorkflow?.stop()
+        appState.cancelCurrentWorkflow()
     }
 
     @objc private func togglePopover() {

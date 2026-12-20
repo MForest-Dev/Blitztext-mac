@@ -4,7 +4,7 @@ import Observation
 
 enum HotkeyMode: String, Codable, CaseIterable, Identifiable {
     case hold    // Tasten halten = aufnehmen, loslassen = stoppen
-    case toggle  // Einmal drücken = starten, nochmal/Escape = stoppen
+    case toggle  // Einmal drücken = starten, nochmal = stoppen
 
     var id: String { rawValue }
 
@@ -17,8 +17,8 @@ enum HotkeyMode: String, Codable, CaseIterable, Identifiable {
 
     var description: String {
         switch self {
-        case .hold: return "Tasten halten zum Aufnehmen, loslassen zum Stoppen"
-        case .toggle: return "Einmal drücken zum Starten, nochmal oder Escape zum Stoppen"
+        case .hold: return "Tasten halten zum Aufnehmen, loslassen zum Stoppen. Escape verwirft."
+        case .toggle: return "Einmal drücken zum Starten, nochmal zum Stoppen. Escape verwirft."
         }
     }
 }
@@ -26,7 +26,7 @@ enum HotkeyMode: String, Codable, CaseIterable, Identifiable {
 enum HotkeyEvent {
     case down(WorkflowType)  // Keys pressed
     case up(WorkflowType)    // Keys released (for hold mode)
-    case cancel              // Escape pressed
+    case cancel              // Escape pressed, discards the recording
 }
 
 @Observable
@@ -35,7 +35,10 @@ final class HotkeyService {
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var keyMonitor: Any?
+    private var localKeyMonitor: Any?
     private var activeCombo: WorkflowType?  // Which combo is currently held
+    /// Nach dem Verwerfen startet erst wieder etwas, wenn die fn-Kombination losgelassen wurde.
+    private var waitsForComboRelease = false
 
     // Alternativ-Kürzel (ohne fn), systemweit über Carbon registriert
     private static let hotKeySignature: OSType = 0x424C_5458  // "BLTX"
@@ -62,11 +65,17 @@ final class HotkeyService {
             }
             return event
         }
-        // Escape key monitor for toggle mode
+        // Escape verwirft die Aufnahme, egal ob Blitztext oder eine andere App vorne ist.
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.keyCode == 53 {
+                Task { @MainActor in self?.onHotkeyEvent?(.cancel) }
+            }
+            return event
+        }
         keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             Task { @MainActor in
                 if event.keyCode == 53 { // Escape
-                    self?.handleEscape()
+                    self?.onHotkeyEvent?(.cancel)
                 }
             }
         }
@@ -78,9 +87,11 @@ final class HotkeyService {
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor) }
         globalMonitor = nil
         localMonitor = nil
         keyMonitor = nil
+        localKeyMonitor = nil
         unregisterAlternatives()
         if let hotKeyHandler { RemoveEventHandler(hotKeyHandler) }
         hotKeyHandler = nil
@@ -202,6 +213,13 @@ final class HotkeyService {
 
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
+        if waitsForComboRelease {
+            let comboStillHeld = flags.contains(.function)
+                && !flags.isDisjoint(with: [.shift, .control, .option, .command])
+            if comboStillHeld { return }
+            waitsForComboRelease = false
+        }
+
         // fn + Shift + Control -> local transcription
         if flags == [.function, .shift, .control] {
             if activeCombo == nil {
@@ -254,9 +272,9 @@ final class HotkeyService {
         }
     }
 
-    private func handleEscape() {
+    func ignoreHeldKeysUntilRelease() {
+        waitsForComboRelease = activeCombo != nil
         activeCombo = nil
         activeAlternative = nil
-        onHotkeyEvent?(.cancel)
     }
 }

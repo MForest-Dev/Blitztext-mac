@@ -40,7 +40,7 @@ enum WorkflowType: String, CaseIterable, Identifiable, Codable {
         case .transcription: return "Sprache rein. Text raus."
         case .localTranscription: return "Nur lokal. Kein Server."
         case .textImprover: return "Geschrieben sprechen."
-        case .dampfAblassen: return "Frust rein. Entspannt raus."
+        case .dampfAblassen: return "Frust rein. Ruhe raus."
         case .emojiText: return "Text rein. Emojis dazu."
         }
     }
@@ -52,16 +52,6 @@ enum WorkflowType: String, CaseIterable, Identifiable, Codable {
         case .textImprover: return "fn + Control"
         case .dampfAblassen: return "fn + Option"
         case .emojiText: return "fn + Cmd"
-        }
-    }
-
-    var accentColor: String {
-        switch self {
-        case .transcription: return "blue"
-        case .localTranscription: return "green"
-        case .textImprover: return "purple"
-        case .dampfAblassen: return "orange"
-        case .emojiText: return "cyan"
         }
     }
 }
@@ -106,6 +96,9 @@ protocol Workflow: AnyObject, Observable {
     var type: WorkflowType { get }
     var phase: WorkflowPhase { get set }
     var isRecording: Bool { get }
+    var audioLevel: Float { get }
+    /// Gesetzt, solange das Mikrofon noch verbindet.
+    var microphoneWaitingText: String? { get }
     var onOutput: WorkflowOutputHandler? { get set }
     var onPhaseChange: WorkflowPhaseChangeHandler? { get set }
 
@@ -124,6 +117,7 @@ struct AppSettings: Codable {
     var hasAutoSelectedFastLocalModel: Bool = false
     /// Kürzel ohne fn, Schlüssel ist `WorkflowType.rawValue`. Fehlender Eintrag = kein Kürzel.
     var alternativeShortcuts: [String: HotkeyShortcut] = HotkeyShortcut.defaults
+    var microphone = MicrophoneSelection()
 
     init(
         hotkeyMode: HotkeyMode = .hold,
@@ -148,6 +142,7 @@ struct AppSettings: Codable {
         case selectedLocalTranscriptionModelName
         case hasAutoSelectedFastLocalModel
         case alternativeShortcuts
+        case microphone
     }
 
     init(from decoder: Decoder) throws {
@@ -167,6 +162,8 @@ struct AppSettings: Codable {
             [String: HotkeyShortcut].self,
             forKey: .alternativeShortcuts
         ) ?? HotkeyShortcut.defaults
+        microphone = try container.decodeIfPresent(MicrophoneSelection.self, forKey: .microphone)
+            ?? MicrophoneSelection()
     }
 }
 

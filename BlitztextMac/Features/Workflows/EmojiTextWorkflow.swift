@@ -28,15 +28,19 @@ final class EmojiTextWorkflow: Workflow {
 
     var isRecording: Bool { recorder.isRecording }
     var audioLevel: Float { recorder.audioLevel }
+    var microphoneWaitingText: String? { recorder.waitingText }
 
     // MARK: - Workflow Protocol
 
     func start() {
-        phase = .running("Aufnahme l\u{00E4}uft ...")
+        // Erst aufnehmen, dann melden: Der Status liest `isRecording` beim Phasenwechsel.
+        recorder.onFailure = { [weak self] in self?.phase = .error($0) }
         recorder.startRecording()
 
         if let error = recorder.errorMessage {
             phase = .error(error)
+        } else {
+            phase = .running("Aufnahme l\u{00E4}uft ...")
         }
     }
 
@@ -45,7 +49,7 @@ final class EmojiTextWorkflow: Workflow {
             recorder.stopRecording()
             guard !TranscriptionQualityService.shouldRejectRecording(duration: recorder.lastRecordingDuration) else {
                 recorder.discardRecording()
-                phase = .error("Keine Aufnahme erkannt.")
+                phase = .error(recorder.emptyRecordingMessage)
                 return
             }
             processRecording()

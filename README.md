@@ -35,14 +35,17 @@ Vollständig und mit Begründung in [CHANGES.md](CHANGES.md). Kurzfassung:
 1. **Zwischenablage-Verlauf** – eine „Verlauf"-Sektion zeigt die letzten Ergebnisse;
    ein Klick kopiert sie erneut in die Zwischenablage (nur im Arbeitsspeicher).
 2. **Frosted-Glass-Hintergrund** mit dezentem, zustandsreaktivem Akzent-Glow.
-3. **Neues Menüleisten-Icon** (schlichter Ring, pulsiert beim Aufnehmen gelb) und
-   ein dazu passendes **neues App-Icon**.
-4. **Aufgeräumte Kopfzeile** (Logo-Ring, Wortmarke, „Bereit" neben dem Zahnrad,
-   „macOS Preview" entfernt).
+3. **Neues Icon** für App und Menüleiste: ein Blitz in der Schallwelle, der beim
+   Aufnehmen gelb pulsiert.
+4. **Aufgeräumte Kopfzeile** (Logo, Wortmarke, „Bereit", „macOS Preview" entfernt).
 5. **Selbstanpassende Popover-Größe** – das Menü umschließt seinen Inhalt.
 6. **Build-Fix** für das Bauen aus einem iCloud-Drive-Ordner.
 7. **Alternativ-Kürzel ohne fn** – frei belegbar, für externe Tastaturen.
-8. **Mikrofon-Anzeige** und klare Meldung, wenn keine Aufnahme möglich ist.
+8. **Mikrofon je nach Deckel** – offen MacBook, zu iPhone, beides einstellbar. Klare
+   Meldung, wenn keine Aufnahme möglich ist.
+9. **Aufnahme-Pille** am unteren Bildschirmrand, Escape und ✕ verwerfen die Aufnahme.
+10. **Menü und Einstellungen im Raycast-Look**, immer dunkel.
+11. **Neue OpenAI-Modelle** (`gpt-transcribe`, `gpt-6-luna`).
 
 ---
 

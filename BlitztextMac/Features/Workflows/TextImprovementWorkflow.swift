@@ -26,15 +26,19 @@ final class TextImprovementWorkflow: Workflow {
 
     var isRecording: Bool { recorder.isRecording }
     var audioLevel: Float { recorder.audioLevel }
+    var microphoneWaitingText: String? { recorder.waitingText }
 
     // MARK: - Workflow Protocol
 
     func start() {
-        phase = .running("Aufnahme läuft ...")
+        // Erst aufnehmen, dann melden: Der Status liest `isRecording` beim Phasenwechsel.
+        recorder.onFailure = { [weak self] in self?.phase = .error($0) }
         recorder.startRecording()
 
         if let error = recorder.errorMessage {
             phase = .error(error)
+        } else {
+            phase = .running("Aufnahme läuft ...")
         }
     }
 
@@ -43,7 +47,7 @@ final class TextImprovementWorkflow: Workflow {
             recorder.stopRecording()
             guard !TranscriptionQualityService.shouldRejectRecording(duration: recorder.lastRecordingDuration) else {
                 recorder.discardRecording()
-                phase = .error("Keine Aufnahme erkannt.")
+                phase = .error(recorder.emptyRecordingMessage)
                 return
             }
             processRecording()

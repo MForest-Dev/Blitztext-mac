@@ -41,11 +41,14 @@ final class TranscriptionWorkflow: Workflow {
     }
 
     func start() {
-        phase = .running("Aufnahme läuft ...")
+        // Erst aufnehmen, dann melden: Der Status liest `isRecording` beim Phasenwechsel.
+        recorder.onFailure = { [weak self] in self?.phase = .error($0) }
         recorder.startRecording()
 
         if let error = recorder.errorMessage {
             phase = .error(error)
+        } else {
+            phase = .running("Aufnahme läuft ...")
         }
     }
 
@@ -54,7 +57,7 @@ final class TranscriptionWorkflow: Workflow {
             recorder.stopRecording()
             guard !TranscriptionQualityService.shouldRejectRecording(duration: recorder.lastRecordingDuration) else {
                 recorder.discardRecording()
-                phase = .error("Keine Aufnahme erkannt.")
+                phase = .error(recorder.emptyRecordingMessage)
                 return
             }
             transcribe()
@@ -75,6 +78,7 @@ final class TranscriptionWorkflow: Workflow {
 
     var isRecording: Bool { recorder.isRecording }
     var audioLevel: Float { recorder.audioLevel }
+    var microphoneWaitingText: String? { recorder.waitingText }
 
     private func transcribe() {
         guard let url = recorder.recordingURL else {

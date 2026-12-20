@@ -3,9 +3,24 @@
 Dieser Fork basiert auf [blitztext-app von cmagnussen](https://github.com/cmagnussen/blitztext-app).
 Diese Datei dokumentiert alle Anpassungen am ursprünglichen Code.
 
-**Datum:** 2026-06-06
+**Aktuelle Version:** 1.9.1 (2026-12-20)
+
+## Patchnote 1.7 bis 1.9.1
+
+- **Aufnahme-Pille:** Unten am Bildschirm zeigt eine kleine Pille, dass Blitztext zuhört.
+- **Verwerfen:** Escape und ✕ brechen eine Aufnahme ab, ohne etwas einzufügen.
+- **Mikrofon je nach Deckel:** offen MacBook, zu iPhone, beides einstellbar. Die Aufnahme
+  beginnt erst, wenn wirklich Ton ankommt.
+- **Neue Oberfläche:** Menü und Einstellungen im dunklen Raycast-Look, Einstellungen in
+  drei kurzen Reitern.
+- **Neues Icon:** ein Blitz in der Schallwelle.
+- **Neue OpenAI-Modelle:** `gpt-transcribe` und `gpt-6-luna`.
+
+Details stehen unten in den Punkten 9 bis 15.
 
 ---
+
+**Datum:** 2026-06-06
 
 ## Neue Funktionen
 
@@ -168,3 +183,80 @@ kopiert hatte.
   `⌥`/`⇧` (jeweils mit einer normalen Taste) oder eine F-Taste.
 - Die Einstellungen zeigen das aktive Mikrofon. Fehlt eines, z. B. bei
   zugeklapptem MacBook, erscheint eine klare Meldung.
+
+---
+
+**Datum:** 2026-12-20 · **Version:** 1.7
+
+### 9. Aufnahme-Pille am unteren Bildschirmrand
+
+- Beim Aufnehmen erscheint unten mittig eine kleine dunkle Pille mit Symbol, Welle
+  und ✕, optisch an Raycast angelehnt. Die Farbe zeigt den Modus, die Welle folgt
+  der Stimme.
+- Bei der Verarbeitung läuft eine ruhige graue Welle, danach kommt kurz „Fertig“
+  oder die Fehlermeldung.
+- Das Fenster nimmt dem Textfeld nie den Fokus. Ist das Menü offen, bleibt die Pille aus.
+
+### 10. Escape und ✕ verwerfen die Aufnahme
+
+- Bisher stoppte Escape nur, der Text wurde trotzdem eingefügt. Jetzt wird nichts
+  transkribiert und nichts eingefügt, auch wenn die Aufnahmetaste noch gehalten wird.
+
+### 11. Neue OpenAI-Modelle
+
+- `whisper-1` → `gpt-transcribe`, `gpt-4o` und `gpt-4o-mini` → `gpt-6-luna`. OpenAI
+  schaltet die alten Modelle am 26.02.2027 bzw. 14.01.2027 ab.
+- Begriffe aus dem Wörterbuch gehen jetzt als `keywords[]` mit.
+
+### Behoben
+
+- Das Menüleisten-Icon zeigte während der Aufnahme „Verarbeitung“ statt des gelben Rings.
+
+---
+
+**Datum:** 2026-12-20 · **Version:** 1.8
+
+### 12. Menü und Einstellungen im Raycast-Look
+
+- Menü, Einstellungen und Pille teilen sich jetzt Farben, Flächen und Bausteine
+  (`Views/BlitzTheme.swift`). Blitztext ist damit immer dunkel, auch im hellen Systemmodus.
+- Das Menü ist eine kompakte Liste mit farbigen Symbolen und Tastenkappen. Einstellungen
+  und Beenden liegen in einer Leiste am unteren Rand.
+- Läuft eine Aufnahme im geöffneten Menü, gibt es „Verwerfen“ und „Stoppen und einfügen“.
+- Die vier fast gleichen Aufnahme-Ansichten sind zu einer zusammengefasst
+  (`Features/Workflows/WorkflowActiveView.swift`).
+- Die Einstellungen haben eine feste Höhe und scrollen.
+
+---
+
+**Datum:** 2026-12-20 · **Version:** 1.9
+
+### 13. Mikrofon je nach Deckel
+
+- In den Einstellungen gibt es ein Mikrofon für „Deckel offen“ (Standard: MacBook) und eins für
+  „Deckel zu“ (Standard: iPhone). Blitztext wählt bei jeder Aufnahme selbst.
+- Das Standardmikrofon von macOS bleibt unverändert, andere Apps merken nichts.
+- Ist das gewählte Mikrofon nicht da oder antwortet es nicht, kommt das nächste an die Reihe.
+  Bei geschlossenem Deckel wird das interne Mikrofon nie genutzt. macOS meldet es dann zwar
+  weiter als aktiv, es ist aber abgeschaltet.
+- Solange ein Mikrofon noch verbindet, zeigt die Pille „Verbinde iPhone …“.
+- Aufgenommen wird jetzt mit `AVCaptureSession` (`Services/MicrophoneCapture.swift`), weil
+  `AVAudioRecorder` auf dem Mac immer das Standardgerät nimmt.
+
+### 14. Neues Icon
+
+- Blitz in der Schallwelle statt gelbem Ring, für App, Menüleiste und Menükopf.
+- Die Form liegt in `Views/BlitzMark.swift`. `tools/app-icon/render.sh` erzeugt alle Größen neu.
+
+---
+
+**Datum:** 2026-12-20 · **Version:** 1.9.1
+
+### 15. Einstellungen aufgeräumt
+
+- Drei Reiter statt zwei: Allgemein (Mikrofon, Kürzel, lokaler Modus), Modi (Schreibstil,
+  Anweisungen, Eigennamen) und System (Key, Rechte, Autostart, Entfernen).
+- Jede Einstellung ist eine Zeile in einer Karte: Name links, Einstellung rechts.
+- Beide Kürzel eines Modus stehen in derselben Zeile statt in zwei Listen.
+- „Speichern“ gibt es nur noch beim API Key. Alles andere gilt sofort, wie bisher.
+- Hinweise zu Installation und weiteren Kopien erscheinen nur, wenn etwas zu tun ist.

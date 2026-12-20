@@ -28,8 +28,12 @@ private struct TranscriptionOpenAIErrorResponse: Decodable {
     let error: APIError?
 }
 
+private struct TranscriptionOpenAIResponse: Decodable {
+    let text: String
+}
+
 enum TranscriptionService {
-    private static let remoteModel = "whisper-1"
+    private static let remoteModel = "gpt-transcribe"
     private static let transcriptionsURL = URL(string: "https://api.openai.com/v1/audio/transcriptions")!
 
     private static let session: URLSession = {
@@ -60,7 +64,7 @@ enum TranscriptionService {
             request.httpMethod = "POST"
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
             request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-            request.setValue("text/plain, application/json", forHTTPHeaderField: "Accept")
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
             request.timeoutInterval = 60
             request.cachePolicy = .reloadIgnoringLocalCacheData
 
@@ -80,20 +84,19 @@ enum TranscriptionService {
 
             body.append("--\(boundary)\r\n")
             body.append("Content-Disposition: form-data; name=\"response_format\"\r\n\r\n")
-            body.append("text")
+            body.append("json")
             body.append("\r\n")
 
-            if !customTerms.isEmpty {
-                let prompt = "Eigennamen und Begriffe: \(customTerms.joined(separator: ", "))"
+            for keyword in customTerms.compactMap(sanitizedKeyword) {
                 body.append("--\(boundary)\r\n")
-                body.append("Content-Disposition: form-data; name=\"prompt\"\r\n\r\n")
-                body.append(prompt)
+                body.append("Content-Disposition: form-data; name=\"keywords[]\"\r\n\r\n")
+                body.append(keyword)
                 body.append("\r\n")
             }
 
             if let language, !language.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 body.append("--\(boundary)\r\n")
-                body.append("Content-Disposition: form-data; name=\"language\"\r\n\r\n")
+                body.append("Content-Disposition: form-data; name=\"languages[]\"\r\n\r\n")
                 body.append(language.trimmingCharacters(in: .whitespacesAndNewlines))
                 body.append("\r\n")
             }
@@ -111,7 +114,7 @@ enum TranscriptionService {
                 throw TranscriptionError.apiError(openAIErrorMessage(from: data) ?? "Status \(httpResponse.statusCode)")
             }
 
-            guard let text = String(data: data, encoding: .utf8)?
+            guard let text = (try? JSONDecoder().decode(TranscriptionOpenAIResponse.self, from: data))?.text
                 .trimmingCharacters(in: .whitespacesAndNewlines),
                   !text.isEmpty else {
                 throw TranscriptionError.apiError("Transkription fehlgeschlagen")
@@ -119,6 +122,15 @@ enum TranscriptionService {
 
             return text
         }.value
+    }
+
+    /// Die API lehnt die ganze Anfrage ab, wenn ein Begriff `<`, `>` oder Zeilenumbrüche enthält.
+    private static func sanitizedKeyword(_ term: String) -> String? {
+        let forbidden = CharacterSet(charactersIn: "<>").union(.newlines)
+        let cleaned = term.components(separatedBy: forbidden)
+            .joined(separator: " ")
+            .trimmingCharacters(in: .whitespaces)
+        return cleaned.isEmpty ? nil : cleaned
     }
 
     private static func openAIErrorMessage(from data: Data) -> String? {

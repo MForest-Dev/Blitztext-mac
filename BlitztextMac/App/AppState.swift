@@ -18,7 +18,13 @@ final class AppState {
 
     var activeWorkflow: (any Workflow)?
     var page: PopoverPage = .main
-    var isPopoverShown = false
+    var isPopoverShown = false {
+        didSet {
+            guard oldValue != isPopoverShown else { return }
+            onPopoverVisibilityChange?()
+        }
+    }
+    var onPopoverVisibilityChange: (() -> Void)?
 
     // In-memory clipboard history (never persisted to disk)
     var clipboardHistory: [ClipboardHistoryItem] = []
@@ -86,6 +92,11 @@ final class AppState {
         activeWorkflow?.phase ?? .idle
     }
 
+    var currentErrorText: String? {
+        if case .error(let message) = currentPhase { return message }
+        return lastHotkeyErrorText
+    }
+
     init() {
         self.appSettings = Self.loadAppSettings()
         self.transcriptionSettings = Self.loadTranscriptionSettings()
@@ -119,17 +130,14 @@ final class AppState {
         switch type {
         case .transcription:
             if appSettings.secureLocalModeEnabled {
-                let modelName = selectedLocalModelName
-                return LocalTranscriptionService.isModelInstalled(modelName)
-                    ? "Lokal: \(LocalTranscriptionModel.displayName(for: modelName))."
-                    : "Lokales WhisperKit-Modell fehlt."
+                return selectedLocalModelIsInstalled ? type.subtitle : "Lokales Modell fehlt."
             }
-            return "Online: Whisper über OpenAI."
+            return type.subtitle
         case .localTranscription:
             return "Nur lokal. Kein Server."
         case .textImprover, .dampfAblassen, .emojiText:
             if appSettings.secureLocalModeEnabled {
-                return "Im lokalen Modus pausiert."
+                return "Lokal pausiert."
             }
             return type.subtitle
         }
@@ -234,12 +242,13 @@ final class AppState {
             return
         }
 
-        activeWorkflow?.stop()
+        activeWorkflow?.reset()
         lastHotkeyErrorText = nil
         menuBarStatusResetTask?.cancel()
         workflowCleanupTask?.cancel()
         activeLaunchSource = source
         activePasteTarget = capturePasteTarget(for: source)
+        AudioRecorder.selection = appSettings.microphone
 
         switch type {
         case .transcription:
@@ -313,6 +322,13 @@ final class AppState {
 
     func stopCurrentWorkflow() {
         activeWorkflow?.stop()
+    }
+
+    /// Verwirft eine laufende Aufnahme oder Verarbeitung. Es wird nichts eingefügt.
+    func cancelCurrentWorkflow() {
+        guard case .running = currentPhase else { return }
+        hotkeyService.ignoreHeldKeysUntilRelease()
+        resetCurrentWorkflow()
     }
 
     func resetCurrentWorkflow() {
@@ -390,6 +406,7 @@ final class AppState {
         let trusted = AccessibilityPermissionService.isTrusted(promptIfNeeded: true)
         accessibilityPermissionGranted = trusted
         guard trusted else {
+            lastHotkeyErrorText = "Nur kopiert: Bedienungshilfen fehlen. Blitztext in den Systemeinstellungen unter Datenschutz & Sicherheit erlauben."
             menuBarStatus = .error(activeWorkflow?.type)
             return
         }
@@ -616,11 +633,13 @@ final class AppState {
     }
 
     private func configureWorkflowHandlers<T: Workflow>(_ workflow: T) {
-        workflow.onOutput = { [weak self] text in
-            self?.handleWorkflowOutput(text)
+        // Ein verworfener Workflow meldet seinen Abbruch noch nach. Das darf nichts mehr auslösen.
+        workflow.onOutput = { [weak self, weak workflow] text in
+            guard let self, let workflow, self.activeWorkflow === workflow else { return }
+            self.handleWorkflowOutput(text)
         }
         workflow.onPhaseChange = { [weak self, weak workflow] phase in
-            guard let self, let workflow else { return }
+            guard let self, let workflow, self.activeWorkflow === workflow else { return }
             self.handleWorkflowPhaseChange(phase, workflow: workflow)
         }
     }
