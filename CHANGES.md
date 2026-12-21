@@ -3,7 +3,7 @@
 Dieser Fork basiert auf [blitztext-app von cmagnussen](https://github.com/cmagnussen/blitztext-app).
 Diese Datei dokumentiert alle Anpassungen am ursprünglichen Code.
 
-**Aktuelle Version:** 1.9.1 (2026-12-20)
+**Aktuelle Version:** 1.9.2 (2026-12-21)
 
 ## Patchnote 1.7 bis 1.9.1
 
@@ -260,3 +260,13 @@ kopiert hatte.
 - Beide Kürzel eines Modus stehen in derselben Zeile statt in zwei Listen.
 - „Speichern“ gibt es nur noch beim API Key. Alles andere gilt sofort, wie bisher.
 - Hinweise zu Installation und weiteren Kopien erscheinen nur, wenn etwas zu tun ist.
+
+---
+
+**Datum:** 2026-12-21 · **Version:** 1.9.2
+
+### 16. Ruhigere Bewegung der Pille
+
+- Die Pille kommt als kleiner Kreis von unten hoch und geht dann weich auf, zusammen rund
+  0,7 Sekunden. Beim Verschwinden läuft es umgekehrt. Die Aufnahme startet wie bisher sofort.
+- Das Tempo steht in `Views/RecordingPillView.swift` unter „Motion“.

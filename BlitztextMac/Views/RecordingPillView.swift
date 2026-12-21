@@ -19,6 +19,8 @@ final class RecordingPillModel {
     var icon = "mic.fill"
     var accent = BlitzPalette.blue
     var isVisible = false
+    /// Die Pille kommt als Kreis hoch und geht danach auf.
+    var isExpanded = false
     /// Geglätteter Mikrofonpegel, 0...1.
     var level: Double = 0
     var time: Double = 0
@@ -47,29 +49,51 @@ struct RecordingPillView: View {
     @State private var isHoveringCancel = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            leadingIcon
-            center
-            if model.content.isCancellable {
-                cancelButton
+        PillRevealLayout(progress: isExpanded ? 1 : 0, iconCenter: 21) {
+            HStack(spacing: 10) {
+                leadingIcon
+                HStack(spacing: 10) {
+                    center
+                    if model.content.isCancellable {
+                        cancelButton
+                    }
+                }
+                .opacity(isExpanded ? 1 : 0)
             }
+            .padding(.leading, 13)
+            .padding(.trailing, model.content.isCancellable ? 8 : 15)
+            .frame(height: Self.height)
         }
-        .padding(.leading, 13)
-        .padding(.trailing, model.content.isCancellable ? 8 : 15)
-        .frame(height: Self.height)
+        .clipShape(Capsule())
         .background { background }
+        // Steht innen, damit Breite und Hochkommen ihr eigenes Tempo haben.
+        .animation(model.isExpanded ? Self.expand : Self.collapse, value: model.isExpanded)
         .shadow(color: .black.opacity(0.38), radius: 14, y: 7)
         .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
-        .scaleEffect(model.isVisible || reduceMotion ? 1 : 0.88, anchor: .bottom)
-        .offset(y: model.isVisible || reduceMotion ? 0 : 10)
+        .scaleEffect(model.isVisible || reduceMotion ? 1 : 0.7, anchor: .bottom)
+        .offset(y: model.isVisible || reduceMotion ? 0 : 24)
         .opacity(model.isVisible ? 1 : 0)
-        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: model.isVisible)
+        .animation(model.isVisible ? Self.rise : Self.sink, value: model.isVisible)
         .animation(.spring(response: 0.3, dampingFraction: 0.86), value: model.content)
         .animation(.spring(response: 0.3, dampingFraction: 0.86), value: model.waitingText)
         .padding(Self.shadowMargin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.colorScheme, .dark)
     }
+
+    // MARK: - Motion
+
+    /// Abstand zwischen Hochkommen und Aufgehen.
+    static let expandDelay: TimeInterval = 0.24
+    /// So lange braucht die Pille zum Verschwinden.
+    static let hideDuration: TimeInterval = 0.5
+
+    private static let rise = Animation.spring(response: 0.42, dampingFraction: 0.82)
+    private static let expand = Animation.spring(response: 0.58, dampingFraction: 0.88)
+    private static let collapse = Animation.spring(response: 0.32, dampingFraction: 1)
+    private static let sink = Animation.easeIn(duration: 0.24).delay(0.16)
+
+    private var isExpanded: Bool { model.isExpanded || reduceMotion }
 
     // MARK: - Parts
 
@@ -164,6 +188,35 @@ struct RecordingPillView: View {
         case .success: return BlitzPalette.green
         case .error: return BlitzPalette.red
         }
+    }
+}
+
+/// Gibt den Inhalt von links nach rechts frei: 0 ist ein Kreis um das Symbol, 1 die ganze Pille.
+private struct PillRevealLayout: Layout {
+    var progress: CGFloat
+    /// Mitte des Symbols, gemessen vom linken Rand des Inhalts.
+    let iconCenter: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first?.sizeThatFits(.unspecified) else { return .zero }
+        return CGSize(
+            width: max(content.height, content.height + (content.width - content.height) * progress),
+            height: content.height
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        // Im Kreis sitzt das Symbol genau in der Mitte.
+        let shift = (bounds.height / 2 - iconCenter) * (1 - progress)
+        subviews.first?.place(
+            at: CGPoint(x: bounds.minX + shift, y: bounds.minY),
+            proposal: .unspecified
+        )
     }
 }
 

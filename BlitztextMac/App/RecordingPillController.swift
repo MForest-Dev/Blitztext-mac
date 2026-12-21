@@ -14,6 +14,7 @@ final class RecordingPillController {
     private var panel: NSPanel?
     private var timer: Timer?
     private var dismissTask: Task<Void, Never>?
+    private var expandTask: Task<Void, Never>?
 
     init(appState: AppState, onCancel: @escaping () -> Void) {
         self.appState = appState
@@ -71,7 +72,14 @@ final class RecordingPillController {
         model.content = content
         panel.ignoresMouseEvents = !content.isCancellable
         panel.orderFrontRegardless()
-        model.isVisible = true
+        if !model.isVisible {
+            model.isVisible = true
+            expandTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(RecordingPillView.expandDelay))
+                guard !Task.isCancelled else { return }
+                self?.model.isExpanded = true
+            }
+        }
 
         if content.isCancellable {
             startTimer()
@@ -91,12 +99,14 @@ final class RecordingPillController {
     private func hide() {
         guard model.isVisible else { return }
         stopTimer()
+        expandTask?.cancel()
+        model.isExpanded = false
         model.isVisible = false
         panel?.ignoresMouseEvents = true
 
         dismissTask?.cancel()
         dismissTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(0.35))
+            try? await Task.sleep(for: .seconds(RecordingPillView.hideDuration))
             guard !Task.isCancelled else { return }
             self?.panel?.orderOut(nil)
         }
